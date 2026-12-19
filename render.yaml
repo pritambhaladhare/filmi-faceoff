@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: filmi-faceoff
+    runtime: node
+    plan: free
+    region: virginia
+    buildCommand: "true"
+    startCommand: node server.js
+    healthCheckPath: /api/ping
+    envVars:
+      - key: HOST_PIN
+        sync: false

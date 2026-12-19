@@ -1,0 +1,9 @@
+{
+  "name": "filmi-faceoff",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Bollywood trivia party game with a TV screen and a phone host panel",
+  "main": "server.js",
+  "scripts": { "start": "node server.js" },
+  "engines": { "node": ">=20" }
+}
