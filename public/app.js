@@ -5,7 +5,7 @@ const COLORS=['#ff8a00','#0f8f8c','#7a3cc2','#e0344f','#2d7a2f','#1f6fd6','#b079
 /* ---------- state ---------- */
 const $=i=>document.getElementById(i);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
-const fresh=t=>({phase:'lobby',teams:t||[],e:0,ans:false,hint:false,q:null,used:{},marks:{},turn:null,timer:null,pts:100,cols:[],picks:{},step:100,auto:30,sfx:null,music:1,vol:60});
+const fresh=t=>({phase:'lobby',teams:t||[],e:0,ans:false,hint:false,q:null,used:{},marks:{},turn:null,timer:null,pts:100,cols:[],picks:{},step:100,auto:30,sfx:null,music:1,vol:60,track:1});
 const art=document.querySelector('.art');
 const uid=()=>Math.random().toString(36).slice(2,9).padEnd(7,'0');
 let S=fresh(),E={},assets=true,ready=false,failed='',hist=[],busy=false,again=false;
@@ -119,9 +119,10 @@ setup(){const w=E.wall||{},wl=(w.imgs||'').split(',').filter(Boolean),opt=(k,lis
   const pics=S.cols.flatMap(picksOf).map(cell).filter(q=>q.d||q.img);return`<h2>Main screen wallpaper</h2><p>Shows on the TV’s welcome screen, with the team names on top. A 16:9 picture fits best.</p>
 <div class="walls">${wl.map(id=>`<figure class="${w.img===id?'on':''}"><img src="/img/${id}" alt="Wallpaper"><div class="row">${w.img===id?'<button disabled>In use</button>':`<button class="main" data-a="wall" data-img="${id}">Use</button>`}<button data-a="wallrm" data-img="${id}" aria-label="Delete this wallpaper">Delete</button></div></figure>`).join('')}</div>
 <div class="row">${photo('wall',0).replace('Add photo','Upload a wallpaper')}${w.img?'<button data-a="wall">Use the built-in art</button>':''}</div>
-<h2>Welcome music</h2><p>An original battle theme that loops on the TV’s welcome screen and fades out when the game starts.</p>
+<h2>Welcome music</h2><p>Original tracks that loop on the TV’s welcome screen and fade out when the game starts.</p>
+<div class="chips">${[[1,'Battle theme'],[2,'Zarakai (bass anthem)']].map(([n,l])=>`<button data-a="set" data-k="track" data-n="${n}" class="${(S.track===2?2:1)===n?'on':''}">${l}</button>`).join('')}</div>
 <div class="chips"><button data-a="set" data-k="music" data-n="1" class="${S.music!==0?'on':''}">On</button><button data-a="set" data-k="music" data-n="0" class="${S.music===0?'on':''}">Off</button>${[[30,'Quiet'],[60,'Medium'],[90,'Loud']].map(([n,l])=>`<button data-a="set" data-k="vol" data-n="${n}" class="${S.vol===n?'on':''}">${l}</button>`).join('')}</div>
-<audio controls preload="none" src="/music.mp3" style="width:100%"></audio><p>The player above is a preview on this phone only.</p>
+<audio controls preload="none" src="${S.track===2?'/music2.mp3':'/music.mp3'}" style="width:100%"></audio><p>The player above is a preview on this phone only.</p>
 <h2>Board points</h2><p>What the five rows are worth. Change any single question from its own screen.</p>${opt('step',[10,50,100,200,500],n=>`${n} to ${n*5}`)}
 <h2>Question timer</h2><p>Starts on the TV as soon as you open a board question.</p>${opt('auto',[0,15,30,45,60],n=>n?n+' seconds':'Off')}
 ${pics.length?`<h2>Pictures for tonight</h2><p>Add your own screenshots before the party. Until then, the TV shows an emoji scene instead.</p><div class="memes">${pics.map(q=>`<div>${q.img?`<img src="/img/${q.img}" alt="">`:`<div class="no">${q.v}</div>`}<span><b>${esc(q.a)}</b><br>${esc(q.cat)}</span>${photo(q.id,q.img)}</div>`).join('')}</div>`:''}
@@ -244,15 +245,17 @@ document.addEventListener('submit',e=>{e.preventDefault();const i=$('newteam'),v
   if(!v||!ready)return ready||toast('Still connecting, one moment.');
   i.value='';act(s=>{const c=COLORS.find(c=>!s.teams.some(t=>t.c===c))||COLORS[0];s.teams.push({id:uid(),name:v,score:0,c})});force();$('newteam')?.focus()});
 /* Battle theme on the welcome screen: an original track (music/compose.py), looped with no gap. */
-const LOOP=51.2,mus={};
+const TRACKS={1:{file:'/music.mp3',loop:51.2},2:{file:'/music2.mp3',loop:60}},mus={buf:{},load:{}};
 function music(){
   if(mode!=='tv'||!ac)return;
-  const want=S.phase==='lobby'&&S.music!==0,vol=(S.vol??60)/100*.7;
+  const k=S.track===2?2:1,tr=TRACKS[k],want=S.phase==='lobby'&&S.music!==0,vol=(S.vol??60)/100*.7;
+  if(mus.src&&(!want||mus.k!==k)){const{src:s,g}=mus;mus.src=null;g.gain.setTargetAtTime(0,ac.currentTime,.4);setTimeout(()=>{try{s.stop()}catch{}g.disconnect()},2500)}
   if(want){
-    if(!mus.buf){mus.load||=fetch('/music.mp3').then(r=>r.arrayBuffer()).then(b=>ac.decodeAudioData(b)).then(b=>{mus.buf=b;music()}).catch(()=>{mus.load=null});return}
-    if(!mus.src){const g=ac.createGain(),s=ac.createBufferSource();g.gain.value=0;g.connect(ac.destination);s.buffer=mus.buf;s.loop=true;s.loopEnd=Math.min(mus.buf.duration,LOOP);s.connect(g);s.start();mus.src=s;mus.g=g}
+    const buf=mus.buf[k];
+    if(!buf){mus.load[k]||=fetch(tr.file).then(r=>r.arrayBuffer()).then(b=>ac.decodeAudioData(b)).then(b=>{mus.buf[k]=b;music()}).catch(()=>{mus.load[k]=null});return}
+    if(!mus.src){const g=ac.createGain(),s=ac.createBufferSource();g.gain.value=0;g.connect(ac.destination);s.buffer=buf;s.loop=true;s.loopEnd=Math.min(buf.duration,tr.loop);s.connect(g);s.start();mus.src=s;mus.g=g;mus.k=k}
     mus.g.gain.setTargetAtTime(vol,ac.currentTime,.5)}
-  else if(mus.src){const{src:s,g}=mus;mus.src=null;g.gain.setTargetAtTime(0,ac.currentTime,.4);setTimeout(()=>{try{s.stop()}catch{}g.disconnect()},2500)}}
+}
 function loud(){try{ac=ac||new (window.AudioContext||webkitAudioContext)();ac.resume();music()}catch{}document.documentElement.requestFullscreen?.().catch(()=>{});$('fs').hidden=true}
 document.addEventListener('fullscreenchange',()=>{$('fs').hidden=!!document.fullscreenElement});
 
