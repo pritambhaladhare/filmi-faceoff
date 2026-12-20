@@ -1,44 +1,64 @@
 'use strict';
 const http=require('http'),fs=require('fs'),path=require('path'),crypto=require('crypto');
-const {FILMS,CATS,BOARD}=require('./questions');
+const {FILMS,BANK,COLS}=require('./questions');
 const PORT=process.env.PORT||3000,PIN=process.env.HOST_PIN||'';
 if(!PIN)console.warn('HOST_PIN is not set, so nobody can sign in as host.');
 const TOKEN=crypto.createHmac('sha256','filmi-faceoff:'+PIN).update('host').digest('hex');
 
 /* ---------- game (in memory; the host's phone keeps a backup) ---------- */
-let S={phase:'lobby',teams:[],e:0,ans:false,hint:false,q:null,used:{},marks:{},turn:null,timer:null,pts:100};
+let S={phase:'lobby',teams:[],e:0,ans:false,hint:false,q:null,used:{},marks:{},turn:null,timer:null,pts:100,cols:COLS,picks:{}};
 let E={},rev=0;
 const images=new Map(),tv=new Set(),hosts=new Set();
 const PHASES=['lobby','emoji','board','clue','scores','final'];
-const FILM_ID=new RegExp('^e('+FILMS.map((_,i)=>i).join('|')+')$'),CELL=/^b[0-4][0-4]$/,CATID=/^cat[0-4]$/,IMG=/^[a-f0-9]{32}$/;
-const itemId=k=>FILM_ID.test(k)||CELL.test(k);
+const FILM_ID=new RegExp('^e('+FILMS.map((_,i)=>i).join('|')+')$'),IMG=/^[a-f0-9]{32}$/;
+/* Ids: a category is "bolly" or, made by the host, "c_ab12cd". A question is "bolly-7" or, made by the host, "bolly-xab12cd". */
+const bank=id=>BANK.find(c=>c.id===id);
+const isCat=(id,e=E)=>!!bank(id)||(/^c_[a-z0-9]{4,10}$/.test(id)&&!!e[id]);
+const catOf=id=>String(id).split('-')[0];
+const isQ=(id,e=E)=>{const [c,n,x]=String(id).split('-');if(x!==undefined||!n||!isCat(c,e))return false;return /^\d+$/.test(n)?String(+n)===n&&+n<(bank(c)?.qs.length||0):/^x[a-z0-9]{4,10}$/.test(n)&&!!e[id]};
+const itemId=k=>FILM_ID.test(k)||isQ(k);
+const picksOf=c=>S.picks[c]||(bank(c)?[0,1,2,3,4].map(i=>c+'-'+i):[]);
+const catName=c=>E[c]?.name||bank(c)?.name||'';
+function question(id){const b=bank(catOf(id))?.qs[+id.split('-')[1]]||['M','','','',''],o=E[id]||{};
+  return{q:o.q||b[1],a:o.a||b[2],emo:o.q?'':b[3]||'',src:o.a?'':b[4]||'',img:o.img||'',d:!!b[3]&&!o.q}}
+// Phones that hosted before the question bank saved ids like "b12" and "cat3".
+const modern=k=>/^b[0-4][0-4]$/.test(k)?COLS[k[1]]+'-'+k[2]:/^cat[0-4]$/.test(k)?COLS[k[3]]:k;
+const modernKeys=o=>Object.fromEntries(Object.entries(o||{}).map(([k,v])=>[modern(k),v]));
 const str=(v,n)=>String(v??'').slice(0,n),num=v=>Number.isFinite(+v)?Math.max(-1e6,Math.min(1e6,Math.round(+v))):0;
 const pick=(o,ok,f)=>Object.fromEntries(Object.entries(o&&typeof o==='object'?o:{}).filter(([k])=>ok(k)).map(([k,v])=>[k,f(v)]));
 
 function cleanState(b){
   const teams=(Array.isArray(b.teams)?b.teams:[]).slice(0,8).map(t=>({id:str(t.id,12).replace(/\W/g,''),name:str(t.name,24),score:num(t.score),c:/^#[0-9a-f]{6}$/i.test(t.c)?t.c:'#ff8a00'}));
-  const has=k=>teams.some(t=>t.id===k),q=CELL.test(b.q)?b.q:null;
+  const has=k=>teams.some(t=>t.id===k),q=isQ(b.q)?b.q:null;
   let phase=PHASES.includes(b.phase)?b.phase:'lobby';if(phase==='clue'&&!q)phase='board';if(phase==='final'&&!teams.length)phase='lobby';
   let timer=null;
+  const cols=[...new Set((Array.isArray(b.cols)?b.cols:[]).filter(c=>typeof c==='string'&&isCat(c)))].slice(0,5);
+  for(const c of [...COLS,...BANK.map(x=>x.id)])if(cols.length<5&&!cols.includes(c))cols.push(c);
+  const picks=pick(b.picks,c=>isCat(c),(v)=>v);for(const c in picks)picks[c]=[...new Set(Array.isArray(picks[c])?picks[c]:[])].filter(q=>typeof q==='string'&&catOf(q)===c&&isQ(q)).slice(0,5);
   if(b.timer){const id=str(b.timer.id,12),dur=Math.max(1,Math.min(600,num(b.timer.dur)));timer=S.timer?.id===id?S.timer:{id,dur,end:Date.now()+dur*1000}}
   return{phase,teams,e:Math.max(0,Math.min(FILMS.length-1,num(b.e))),ans:!!b.ans,hint:!!b.hint,q,used:pick(b.used,itemId,()=>1),
-    marks:pick(b.marks,itemId,m=>pick(m,has,num)),turn:has(b.turn)?b.turn:null,timer,pts:num(b.pts)||100}}
-function cleanEdit(id,d){
-  const keys=CATID.test(id)?['name']:FILM_ID.test(id)?['emo','a','h']:CELL.test(id)?['q','a','img']:null;if(!keys)return null;
-  const o={};for(const k of keys)if(typeof d?.[k]==='string'&&d[k]&&(k!=='img'||IMG.test(d[k])))o[k]=d[k].slice(0,300);
+    marks:pick(b.marks,itemId,m=>pick(m,has,num)),turn:has(b.turn)?b.turn:null,timer,pts:num(b.pts)||100,cols,picks}}
+function cleanEdit(id,d,e=E){
+  const [c,n,x]=id.split('-'),own=/^c_[a-z0-9]{4,10}$/.test(id);
+  const keys=FILM_ID.test(id)?['emo','a','h']:bank(id)||own?['name']:isQ(id,e)||(x===undefined&&isCat(c,e)&&/^x[a-z0-9]{4,10}$/.test(n||''))?['q','a','l','img']:null;if(!keys)return null;
+  const o={};for(const k of keys)if(typeof d?.[k]==='string'&&d[k]&&(k!=='img'||IMG.test(d[k]))&&(k!=='l'||/^[EMH]$/.test(d[k])))o[k]=d[k].slice(0,k==='name'?40:300);
+  if(own&&!o.name)return null;
   return o}
+function dropEdit(id){const gone=/^c_/.test(id)&&!id.includes('-')?Object.keys(E).filter(k=>catOf(k)===id):[id];
+  E={...E};for(const k of gone){if(E[k]?.img)images.delete(E[k].img);delete E[k]}}
 
 /* What the big screen may know: no answer leaves the server until the host reveals it. */
 const blanks=a=>a.split(' ').map(w=>[...w.replace(/[\p{L}\p{N}]/gu,'_')].join(' ')).join('    ');
 function publicView(){
-  const s={phase:S.phase,teams:S.teams,e:S.e,ans:S.ans,hint:S.hint,q:S.q,used:S.used,turn:S.turn,timer:S.timer&&{id:S.timer.id,left:S.timer.end-Date.now()}};
+  const s={phase:S.phase,teams:S.teams,e:S.e,ans:S.ans,hint:S.hint,q:S.q,turn:S.turn,timer:S.timer&&{id:S.timer.id,left:S.timer.end-Date.now()}};
   let item=null;
   if(S.phase==='emoji'){const f=FILMS[S.e],o=E['e'+S.e]||{},a=o.a||f[1],h=o.h??String(f[2]);
     item={emo:o.emo||f[0]};if(S.hint)item.hint=blanks(a)+(h?'     '+h:'');if(S.ans)item.a=a}
-  if(S.phase==='clue'){const c=+S.q[1],r=+S.q[2],b=BOARD[c][r],o=E[S.q]||{};
-    item={c,r,v:(r+1)*100,q:o.q||b[0],emo:o.q?'':b[2]||'',img:o.img||''};if(S.ans){item.a=o.a||b[1];item.src=o.a?'':b[3]||''}}
-  return{S:s,item,total:FILMS.length,cats:CATS.map((n,i)=>E['cat'+i]?.name||n),imgs:Object.values(E).map(x=>x.img).filter(Boolean)}}
-const hostView=()=>({S,E,rev,FILMS,CATS,BOARD});
+  const board=S.cols.map(c=>{const p=picksOf(c);return{name:catName(c),open:[0,1,2,3,4].map(i=>!!p[i]&&!S.used[p[i]])}});
+  if(S.phase==='clue'){const q=question(S.q),c=catOf(S.q);
+    item={cat:catName(c),v:(Math.max(0,picksOf(c).indexOf(S.q))+1)*100,q:q.q,emo:q.emo,img:q.img,d:q.d};if(S.ans){item.a=q.a;item.src=q.src}}
+  return{S:s,item,board,total:FILMS.length,imgs:S.cols.flatMap(picksOf).map(q=>E[q]?.img).filter(Boolean)}}
+const hostView=()=>({S,E,rev});
 const send=(res,o)=>res.write('data: '+JSON.stringify(o)+'\n\n');
 function changed(){rev++;const p=publicView(),h=hostView();tv.forEach(r=>send(r,p));hosts.forEach(r=>send(r,h))}
 setInterval(()=>[...tv,...hosts].forEach(r=>r.write(':\n\n')),25000).unref();
@@ -69,7 +89,7 @@ async function handle(req,res){
     const h=u.endsWith('host');if(h&&!isHost(req))return json(res,401,{error:'Host PIN needed'});
     const set=h?hosts:tv;if(set.size>=50)return json(res,503,{error:'Too many screens'});
     res.writeHead(200,{'content-type':'text/event-stream','cache-control':'no-cache, no-transform','x-accel-buffering':'no'});
-    set.add(res);send(res,h?hostView():publicView());return req.on('close',()=>set.delete(res))}
+    set.add(res);send(res,h?{...hostView(),FILMS,BANK}:publicView());return req.on('close',()=>set.delete(res))}
   if(m==='POST'&&u==='/api/login'){
     const now=Date.now();tries=tries.filter(t=>now-t<6e4);if(tries.length>=10)return json(res,429,{error:'Too many tries. Wait a minute.'});
     const {pin}=await body(req,1000);
@@ -81,13 +101,17 @@ async function handle(req,res){
   if(!isHost(req))return json(res,401,{error:'Host PIN needed'});
   if(m==='GET'&&u==='/api/me')return json(res,200,{ok:true});
   if(m==='POST'&&u==='/api/state'){S=cleanState(await body(req));changed();return json(res,200,{rev})}
-  if(m==='POST'&&u==='/api/edit'){const b=await body(req),o=cleanEdit(String(b.id),b.data);if(!o)return json(res,400,{error:'Unknown question'});
-    const old=E[b.id]?.img;if(old&&old!==o.img)images.delete(old);E={...E,[b.id]:o};changed();return json(res,200,{rev})}
-  if(m==='POST'&&u==='/api/restore'){if(rev)return json(res,200,{rev});const b=await body(req);
-    S=cleanState(b.S||{});E={};for(const k in b.E||{}){const o=cleanEdit(k,b.E[k]);if(o)E[k]=o}changed();return json(res,200,{rev})}
+  if(m==='POST'&&u==='/api/edit'){const b=await body(req),id=String(b.id);
+    if(b.data===null){dropEdit(id);S=cleanState(S);changed();return json(res,200,{rev})}
+    const o=cleanEdit(id,b.data);if(!o)return json(res,400,{error:'Unknown question'});
+    if(!E[id]&&Object.keys(E).length>=1500)return json(res,400,{error:'The question bank is full.'});
+    const old=E[id]?.img;if(old&&old!==o.img)images.delete(old);E={...E,[id]:o};changed();return json(res,200,{rev})}
+  if(m==='POST'&&u==='/api/restore'){if(rev)return json(res,200,{rev});const b=await body(req,2e6),e=modernKeys(b.E),next={};
+    for(const k of Object.keys(e).sort((a,b)=>a.includes('-')-b.includes('-')).slice(0,1500)){const o=cleanEdit(k,e[k],next);if(o)next[k]=o}
+    E=next;const s=b.S||{};S=cleanState({...s,q:modern(String(s.q)),used:modernKeys(s.used),marks:modernKeys(s.marks)});changed();return json(res,200,{rev})}
   if(m==='PUT'&&u.startsWith('/api/image/')){const id=u.slice(11),data=await read(req,6e6),t=sniff(data);
     if(!IMG.test(id)||!t)return json(res,400,{error:'Use a JPG, PNG, GIF or WebP picture.'});
-    if(images.size>=40&&!images.has(id))return json(res,400,{error:'40 pictures is the limit.'});
+    if(images.size>=100&&!images.has(id))return json(res,400,{error:'100 pictures is the limit.'});
     images.set(id,{data,t});return json(res,200,{id})}
   json(res,404,{error:'Not found'})}
 const server=http.createServer((q,s)=>handle(q,s).catch(e=>{if(!e.code)console.error(e);if(!s.headersSent)json(s,Number.isInteger(e.code)?e.code:500,{error:Number.isInteger(e.code)?e.message:'Something went wrong'})}));

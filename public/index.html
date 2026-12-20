@@ -123,16 +123,16 @@ h1,h2,h3,p{margin:0}h1,h2{font-family:var(--show);font-weight:400;line-height:1.
 #host .now p{flex:1;font-weight:600;line-height:1.2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #host .now button{background:var(--deep);color:#fff;border-radius:8px;padding:0 14px;font-weight:600}
 #host nav{display:flex;max-width:720px;margin:auto}
-#host nav button{flex:1;background:none;color:#fff;font-weight:600;padding:0 4px;border-bottom:4px solid transparent}
+#host nav button{flex:1 1 auto;font-size:15px;background:none;color:#fff;font-weight:600;padding:0 4px;border-bottom:4px solid transparent}
 #host nav .on{border-color:var(--gold)}
 #hb{max-width:720px;margin:auto;padding:18px 14px;display:grid;gap:14px}
-#hb h2{font-size:28px}
+#hb h2{font-size:28px}#hb h3{font-size:18px}
 #hb button{border-radius:9px;padding:8px 14px;background:#e3eeee;color:var(--teal);font-weight:600}
 #hb button:disabled{opacity:.45}
 #hb .main{background:var(--teal);color:#fff}
 #hb .gold{background:var(--gold);color:var(--ink)}
 #hb .row{display:flex;gap:8px;flex-wrap:wrap}#hb .row>button{flex:1 1 auto}
-#hb input,#hb textarea{width:100%;font-size:16px;padding:10px 12px;border:2px solid #b9cccc;border-radius:9px;background:#fff;color:var(--ink);min-height:46px}
+#hb input,#hb textarea,#hb select{width:100%;font-size:16px;padding:10px 12px;border:2px solid #b9cccc;border-radius:9px;background:#fff;color:var(--ink);min-height:46px}
 #hb label{display:grid;gap:4px;font-weight:600}
 .tm{display:grid;grid-template-columns:12px minmax(0,1fr) auto;gap:10px;align-items:center}
 .tm i{align-self:stretch;background:var(--c);border-radius:4px}
@@ -149,9 +149,14 @@ h1,h2,h3,p{margin:0}h1,h2{font-family:var(--show);font-weight:400;line-height:1.
 #hb .li.done{opacity:.55}#hb .li.cur{background:var(--gold);opacity:1}
 .list{display:grid;gap:6px}
 .bg{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}
-.bg p{font-size:13px;font-weight:600;line-height:1.15;text-align:center;align-self:end;overflow-wrap:anywhere;hyphens:auto}
+.bg p{font-size:12px;font-weight:600;line-height:1.15;text-align:center;align-self:end;overflow-wrap:anywhere;hyphens:auto}
 #hb .bg button{padding:0;min-height:50px;background:var(--teal);color:var(--gold);font:400 19px var(--show)}
 #hb .bg .off{background:#dfe6e6;color:#5d7272}#hb .bg .cur{background:var(--gold);color:var(--ink)}
+.col{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
+.lv{font-style:normal;font-weight:600;font-size:13px;padding:2px 8px;border-radius:6px;background:#d5efdc;color:#0d5c2b}.lv.M{background:#ffe6ae;color:#5f3f00}.lv.H{background:#fbd0d8;color:#8a1029}
+.pk{display:grid;grid-template-columns:44px minmax(0,1fr) 44px 44px;gap:6px;align-items:center}.pk b{font:400 21px var(--show);color:var(--pink)}.pk small{display:block;font-size:14px;color:var(--teal);font-weight:600}#hb .pk button{padding:0}
+.bq{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px}#hb .bq button{background:#f1f6f6;color:var(--ink);font-weight:400;text-align:left}#hb .bq button+button{color:var(--teal);font-weight:600}
+.bq button:first-child{display:grid;gap:3px}.bq strong{color:var(--pink)}#hb .bq.on button:first-child{background:#fff1cf;box-shadow:inset 0 0 0 2px var(--gold)}
 .chips{display:flex;gap:6px;flex-wrap:wrap}#hb .chips .on{background:var(--gold);color:var(--ink)}
 .memes{display:grid;gap:10px}.memes>div{display:grid;grid-template-columns:72px minmax(0,1fr) auto;gap:10px;align-items:center}
 .memes img,.memes .no{width:72px;height:54px;object-fit:cover;border-radius:6px;background:#fdeef3;display:grid;place-items:center;font-size:24px}
@@ -163,7 +168,7 @@ h1,h2,h3,p{margin:0}h1,h2{font-family:var(--show);font-weight:400;line-height:1.
 </style>
 <main id="host" hidden>
 <header><div class="now"><p id="now">Connecting…</p><button data-a="undo" id="undo">Undo</button></div>
-<nav><button data-tab="teams">Teams</button><button data-tab="r1">Emojis</button><button data-tab="r2">Board</button><button data-tab="setup">Setup</button></nav></header>
+<nav><button data-tab="teams">Teams</button><button data-tab="r1">Emojis</button><button data-tab="r2">Board</button><button data-tab="bank">Questions</button><button data-tab="setup">Setup</button></nav></header>
 <form id="pinf"><div id="pin" hidden><h2>Host sign-in</h2><label for="pinv">Host PIN<input id="pinv" type="password" inputmode="numeric" autocomplete="current-password" maxlength="40"></label><button id="pinb">Start hosting</button><p id="pine" role="alert"></p></div></form>
 <div id="hb"></div>
 </main>

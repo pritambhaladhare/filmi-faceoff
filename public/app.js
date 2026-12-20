@@ -1,19 +1,25 @@
 {
-let FILMS=[],CATS=[],BOARD=[],P={};
+let FILMS=[],BANK=[],P={};
 const COLORS=['#ff8a00','#0f8f8c','#7a3cc2','#e0344f','#2d7a2f','#1f6fd6','#b0791a','#d63fa6'];
 
 /* ---------- state ---------- */
 const $=i=>document.getElementById(i);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
-const fresh=t=>({phase:'lobby',teams:t||[],e:0,ans:false,hint:false,q:null,used:{},marks:{},turn:null,timer:null,pts:100});
+const fresh=t=>({phase:'lobby',teams:t||[],e:0,ans:false,hint:false,q:null,used:{},marks:{},turn:null,timer:null,pts:100,cols:[],picks:{}});
 const art=document.querySelector('.art');
-const uid=()=>Math.random().toString(36).slice(2,9);
+const uid=()=>Math.random().toString(36).slice(2,9).padEnd(7,'0');
 let S=fresh(),E={},assets=true,ready=false,failed='',hist=[],busy=false,again=false;
 let tab='teams',edit=null,sure=false,mode='home';
 const clone=o=>JSON.parse(JSON.stringify(o));
 const film=i=>{if(mode==='tv')return P.item||{};const f=FILMS[i],o=E['e'+i]||{};return{id:'e'+i,emo:o.emo||f[0],a:o.a||f[1],h:o.h??String(f[2])}};
-const cell=id=>{if(mode==='tv')return P.item||{};const c=+id[1],r=+id[2],b=BOARD[c][r],o=E[id]||{};return{id,c,r,v:(r+1)*100,q:o.q||b[0],a:o.a||b[1],emo:o.q?'':b[2]||'',src:o.a?'':b[3]||'',img:/^[\w-]+$/.test(o.img||'')?o.img:''}};
-const cat=c=>mode==='tv'?P.cats[c]:E['cat'+c]?.name||CATS[c];
+const LV={E:'Easy',M:'Medium',H:'Hard'},ROWS=[0,1,2,3,4];
+const bank=c=>BANK.find(x=>x.id===c),catOf=id=>id.split('-')[0];
+const cat=c=>E[c]?.name||bank(c)?.name||'Category';
+const allCats=()=>[...BANK.map(x=>x.id),...Object.keys(E).filter(k=>/^c_[a-z0-9]+$/.test(k))];
+const qids=c=>[...(bank(c)?.qs||[]).map((_,i)=>c+'-'+i),...Object.keys(E).filter(k=>k.startsWith(c+'-x'))];
+const picksOf=c=>S.picks[c]||(bank(c)?ROWS.map(i=>c+'-'+i):[]);
+const cell=id=>{if(mode==='tv')return P.item||{};const c=catOf(id),b=bank(c)?.qs[+id.split('-')[1]],o=E[id]||{};
+  return{id,c,cat:cat(c),own:!b,v:(Math.max(0,picksOf(c).indexOf(id))+1)*100,l:o.l||b?.[0]||'M',q:o.q||b?.[1]||'',a:o.a||b?.[2]||'',emo:o.q?'':b?.[3]||'',src:o.a?'':b?.[4]||'',img:/^[\w-]+$/.test(o.img||'')?o.img:'',d:!!b?.[3]&&!o.q}};
 const curId=()=>S.phase==='emoji'?'e'+S.e:S.phase==='clue'?S.q:null;
 const ranked=()=>[...S.teams].sort((a,b)=>b.score-a.score);
 
@@ -37,8 +43,8 @@ const strip=()=>S.teams.map(t=>`<div style="--c:${t.c}" class="${S.turn===t.id&&
 const VIEW={
 lobby:()=>`<div class="lob"><h1>Filmi<br>Faceoff</h1><div class="tix">${S.teams.length?'':'<div style="--c:#ffb91d">Waiting for teams</div>'}${S.teams.map(t=>`<div style="--c:${t.c}">${esc(t.name)}</div>`).join('')}</div></div>`,
 emoji(){const f=film(S.e);return`<div class="tvh"><h2>Name the film</h2></div><div class="film"><div><div class="emo" style="font-size:calc(var(--u)*${Math.min(15,66/Math.max(1,seg(f.emo)))})">${esc(f.emo)}</div>${S.ans?`<div class="ans">${esc(f.a)}</div>`:S.hint?`<div class="hint">${esc(f.hint)}</div>`:`<div class="hint">Film ${S.e+1} of ${P.total}</div>`}</div></div>`},
-board:()=>`<div class="grid">${P.cats.map((_,c)=>`<div class="cat">${esc(cat(c))}</div>`).join('')}${[0,1,2,3,4].map(r=>P.cats.map((_,c)=>`<div class="val ${S.used['b'+c+r]?'off':''}">${(r+1)*100}</div>`).join('')).join('')}</div>`,
-clue(){const q=cell(S.q);return`<div class="tvh"><h2>${esc(cat(q.c))} for ${q.v}</h2></div><div class="clue">${q.img?`<div class="in pic"><img src="/img/${q.img}" alt=""><p>${esc(q.c===1?'What’s the dialogue?':q.q)}</p></div>`:`<div class="in"><div class="stack">${q.emo?`<div class="emo" style="font-size:calc(var(--u)*9)">${esc(q.emo)}</div>`:''}<p>${esc(q.q)}</p>${q.c===1?'<div class="hint">What’s the dialogue?</div>':''}</div></div>`}${S.ans?`<div class="band"><div class="ans">${esc(q.a)}</div>${q.src?esc(q.src):''}</div>`:''}</div>`},
+board:()=>`<div class="grid">${P.board.map(c=>`<div class="cat">${esc(c.name)}</div>`).join('')}${ROWS.map(r=>P.board.map(c=>`<div class="val ${c.open[r]?'':'off'}">${(r+1)*100}</div>`).join('')).join('')}</div>`,
+clue(){const q=cell(S.q);return`<div class="tvh"><h2>${esc(q.cat)} for ${q.v}</h2></div><div class="clue">${q.img?`<div class="in pic"><img src="/img/${q.img}" alt=""><p>${esc(q.d||!q.q?'What’s the dialogue?':q.q)}</p></div>`:`<div class="in"><div class="stack">${q.emo?`<div class="emo" style="font-size:calc(var(--u)*9)">${esc(q.emo)}</div>`:''}<p>${esc(q.q)}</p>${q.d?'<div class="hint">What’s the dialogue?</div>':''}</div></div>`}${S.ans?`<div class="band"><div class="ans">${esc(q.a)}</div>${q.src?esc(q.src):''}</div>`:''}</div>`},
 scores:()=>`<div class="tvh"><h2>Scores so far</h2></div>${rank()}`,
 final(){const r=ranked(),w=r.filter(t=>t.score===r[0].score);return`<div class="win"><h1>${w.length>1?'It’s a tie!':esc(r[0]?.name||'')+' wins!'}</h1></div>${rank()}`}};
 const rank=()=>{const r=ranked();return`<div class="rank" style="--n:${Math.max(r.length,6)}">${r.map(t=>`<div style="--c:${t.c}" class="${t.score===r[0].score&&S.phase==='final'?'first':''}"><span>${esc(t.name)}</span><b>${+t.score}</b></div>`).join('')}</div>`};
@@ -64,11 +70,27 @@ function tone(f,d,w=0,type='triangle',g=.18){if(!ac||mode!=='tv')return;const o=
 const blip=()=>tone(520,.15),chime=()=>[523,659,784].forEach((f,i)=>tone(f,.45,i*.09)),buzz=()=>tone(140,.7,0,'sawtooth'),fanfare=()=>[523,523,659,784,659,784,1047].forEach((f,i)=>tone(f,.5,i*.16));
 
 /* ---------- host ---------- */
-const nowText=()=>({lobby:'Welcome screen',emoji:`Film ${S.e+1}: ${film(S.e).a}`,board:'Question board',clue:S.q?`${cat(cell(S.q).c)} ${cell(S.q).v}`:'',scores:'Scores',final:'Winner'}[S.phase]||'');
+const nowText=()=>({lobby:'Welcome screen',emoji:`Film ${S.e+1}: ${film(S.e).a}`,board:'Question board',clue:S.q?`${cell(S.q).cat} ${cell(S.q).v}`:'',scores:'Scores',final:'Winner'}[S.phase]||'');
 const marks=(id,v)=>S.teams.length?S.teams.map(t=>{const m=S.marks[id]?.[t.id]||0;return`<div class="mk" style="--c:${t.c}"><i></i><span>${esc(t.name)}<small>${+t.score} points</small></span><button class="y ${m>0?'on':''}" data-a="mark" data-id="${id}" data-t="${t.id}" data-v="${v}">+${v}</button><button class="n ${m<0?'on':''}" data-a="mark" data-id="${id}" data-t="${t.id}" data-v="${-v}">−${v}</button></div>`}).join(''):'<p>Add teams first, then score them here.</p>';
 const timers=()=>`<div class="row">${[15,30,60].map(n=>`<button data-a="timer" data-n="${n}">${n}s timer</button>`).join('')}${S.timer?'<button data-a="stop">Stop timer</button>':''}</div>`;
 const photo=(id,has)=>assets?`<label class="up">${has?'Change':'Add photo'}<input type="file" accept="image/*" data-up="${id}" id="up-${id}" aria-label="Upload photo"></label>`:'';
-const form=()=>{const d=edit.d;return`<div class="q">${Object.keys(d).map(k=>`<label for="f-${k}">${{emo:'Emojis',a:'Answer',h:'Hint (year)',q:'Question',name:'Category name'}[k]}${k==='q'?`<textarea id="f-q" rows="3" data-d="q">${esc(d.q)}</textarea>`:`<input id="f-${k}" data-d="${k}" value="${esc(d[k])}">`}</label>`).join('')}<div class="row"><button class="main" data-a="saveq">Save</button><button data-a="cancel">Cancel</button><button data-a="resetq">Restore original</button></div></div>`};
+const form=()=>{const d=edit.d,isQ=edit.id.includes('-'),can=!edit.isNew&&(E[edit.id]||edit.own);return`<div class="q" id="form">${isQ?`<div class="chips">${Object.keys(LV).map(l=>`<button data-a="lvl" data-l="${l}" class="${edit.l===l?'on':''}">${LV[l]}</button>`).join('')}</div>`:''}${Object.keys(d).map(k=>`<label for="f-${k}">${{emo:'Emojis',a:edit.id[0]==='e'&&!isQ?'Film':'Answer',h:'Hint (year)',q:'Question or scene',name:'Category name'}[k]}${k==='q'?`<textarea id="f-q" rows="3" maxlength="300" data-d="q">${esc(d.q)}</textarea>`:`<input id="f-${k}" maxlength="${k==='name'?40:300}" data-d="${k}" value="${esc(d[k])}">`}</label>`).join('')}
+${isQ?`${edit.img?`<img src="/img/${edit.img}" alt="Photo for this question">`:''}<div class="row">${photo(edit.id,edit.img)}${edit.img?'<button data-a="noimg">Remove photo</button>':''}</div>`:''}
+<div class="row"><button class="main" data-a="saveq">Save</button><button data-a="cancel">Cancel</button>${can?`<button data-a="${edit.own?'delq':'resetq'}">${edit.own?(sure===edit.id?'Tap again to delete':'Delete'):'Restore original'}</button>`:''}</div></div>`};
+const tag=l=>`<em class="lv ${l}">${LV[l]}</em>`;
+const bankHome=()=>`<h2>Tonight’s board</h2><p>Choose five categories, then five questions for each.</p>
+${S.cols.map((c,i)=>`<div class="col"><select id="col-${i}" data-col="${i}" aria-label="Category ${i+1}">${allCats().map(k=>`<option value="${k}" ${k===c?'selected':''}>${esc(cat(k))}</option>`).join('')}</select><button data-a="see" data-c="${c}" class="${picksOf(c).length<5?'gold':''}">${picksOf(c).length} of 5 picked</button></div>`).join('')}
+<h2>Question bank</h2><div class="list">${allCats().map(c=>{const q=qids(c).map(cell),n=l=>q.filter(x=>x.l===l).length;return`<button class="li" data-a="see" data-c="${c}"><span>${esc(cat(c))}${S.cols.includes(c)?' ✓':''}</span><span>${q.length} questions: ${n('E')} easy, ${n('M')} medium, ${n('H')} hard</span></button>`}).join('')}</div>
+<p>✓ means the category is on tonight’s board.</p>
+<form id="catf" class="row" style="flex-wrap:nowrap"><input id="newcat" placeholder="New category name" maxlength="40" aria-label="New category name"><button class="main">Add</button></form>`;
+const bankCat=c=>{const p=picksOf(c),own=!bank(c),list=qids(c).map(cell).filter(q=>view.l==='all'||q.l===view.l);return`<div class="row"><button data-a="see">Back to categories</button></div><h2>${esc(cat(c))}</h2>
+${edit&&!edit.id.includes('-')?form():''}
+<h3>Picked: ${p.length} of 5</h3>${p.length?`<div class="list">${p.map((id,i)=>{const q=cell(id);return`<div class="pk"><b>${(i+1)*100}</b><span>${esc(q.q||'Photo question')}<small>${esc(q.a)}</small></span><button data-a="up" data-id="${id}" ${i?'':'disabled'} aria-label="Move up">▲</button><button data-a="toggle" data-id="${id}" aria-label="Remove from the board">✕</button></div>`}).join('')}</div>`:'<p>Tap questions below to pick them. The first one you tap is worth 100.</p>'}
+<div class="row"><button class="gold" data-a="auto">Pick five for me</button>${p.length?'<button data-a="clear">Clear picks</button>':''}</div>
+<h3>All questions</h3><div class="chips">${['all','E','M','H'].map(l=>`<button data-a="filter" data-l="${l}" class="${view.l===l?'on':''}">${LV[l]||'All'}</button>`).join('')}</div>
+${edit?.isNew?form():'<button class="main" data-a="addq">Add a question</button>'}
+<div class="list">${list.map(q=>edit&&!edit.isNew&&edit.id===q.id?form():`<div class="bq ${p.includes(q.id)?'on':''}"><button data-a="toggle" data-id="${q.id}" aria-pressed="${p.includes(q.id)}"><span>${tag(q.l)}${q.img?' 🖼️':''}${S.used[q.id]?' played':''}${p.includes(q.id)?` <b>${q.v} points</b>`:''}</span><span>${esc(q.emo)} ${esc(q.q||'Photo question')}</span><strong>${esc(q.a)}</strong></button><button data-a="editq" data-id="${q.id}">Edit</button></div>`).join('')||'<p>No questions here yet.</p>'}</div>
+<div class="row"><button data-a="editq" data-id="${c}">Rename category</button>${own?`<button data-a="delcat" data-id="${c}">${sure===c?'Tap again to delete it all':'Delete category'}</button>`:''}</div>`};
 const HOST={
 teams:()=>`<h2>Teams and scores</h2>${S.teams.map((t,i)=>`<div class="tm" style="--c:${t.c}"><i></i><input id="n-${t.id}" value="${esc(t.name)}" data-name="${t.id}" maxlength="24" aria-label="Team ${i+1} name"><div class="sc"><button data-a="adj" data-t="${t.id}" data-v="-50" aria-label="Take 50">−</button><input id="s-${t.id}" inputmode="text" data-score="${t.id}" value="${+t.score}" aria-label="Score"><button data-a="adj" data-t="${t.id}" data-v="50" aria-label="Add 50">+</button></div></div>`).join('')}
 ${S.teams.length<8?`<form id="addf" class="row" style="flex-wrap:nowrap"><input id="newteam" placeholder="New team name" maxlength="24" aria-label="New team name"><button class="main">Add</button></form>`:''}
@@ -78,26 +100,27 @@ r1(){const f=film(S.e),on=S.phase==='emoji';return`<h2>Name the film</h2>${on?(e
 <div class="row"><button data-a="prev" ${S.e?'':'disabled'}>Back</button><button data-a="hint">${S.hint?'Hide hint':'Show hint'}</button><button class="gold" data-a="ans">${S.ans?'Hide answer':'Show answer'}</button><button class="main" data-a="next" ${S.e<FILMS.length-1?'':'disabled'}>Next film</button></div>
 ${marks(f.id,S.pts)}${timers()}<div class="row"><button data-a="editq" data-id="${f.id}">Edit this film</button></div>`):'<p>Tap a film to put its emojis on the TV. Answers show only here.</p>'}
 <div class="list">${FILMS.map((_,i)=>{const x=film(i);return`<button class="li ${on&&i===S.e?'cur':S.used[x.id]?'done':''}" data-a="film" data-i="${i}"><span>${esc(x.emo)}</span><span>${i+1}. ${esc(x.a)}</span></button>`}).join('')}</div>`},
-r2(){const on=S.phase==='clue',q=on&&cell(S.q);return`<h2>${on?esc(cat(q.c))+' for '+q.v:'Question board'}</h2>${on?(edit?form():`<div class="q">${q.img?`<img src="/img/${q.img}" alt="Photo on the TV">`:q.emo?`<div class="e">${esc(q.emo)}</div>`:''}<div class="t">${esc(q.q)}</div><div class="a">${esc(q.a)}</div>${q.src?`<div>${esc(q.src)}</div>`:''}</div>
+r2(){const on=S.phase==='clue',q=on&&cell(S.q);return`<h2>${on?esc(q.cat)+' for '+q.v:'Question board'}</h2>${on?(edit?form():`<div class="q">${q.img?`<img src="/img/${q.img}" alt="Photo on the TV">`:q.emo?`<div class="e">${esc(q.emo)}</div>`:''}<div class="t">${esc(q.q||'What’s the dialogue?')}</div><div class="a">${esc(q.a)}</div>${q.src?`<div>${esc(q.src)}</div>`:''}</div>
 <div class="row"><button class="gold" data-a="ans">${S.ans?'Hide answer':'Show answer'}</button><button class="main" data-a="phase" data-p="board">Back to board</button></div>${marks(q.id,q.v)}${timers()}
 <div class="row"><button data-a="editq" data-id="${q.id}">Edit this question</button>${photo(q.id,q.img)}${q.img?`<button data-a="rmimg" data-id="${q.id}">Remove photo</button>`:''}</div>`)
 :`${S.phase==='board'?'<p>Tap the square the team picks. It opens on the TV straight away.</p>':'<button class="main" data-a="phase" data-p="board">Show the board on TV</button>'}
 ${S.teams.length?`<div class="chips">${S.teams.map(t=>`<button class="${S.turn===t.id?'on':''}" data-a="turn" data-t="${t.id}">${esc(t.name)}${S.turn===t.id?' picks':''}</button>`).join('')}</div>`:''}`}
-<div class="bg">${CATS.map((_,c)=>`<p>${esc(cat(c))}</p>`).join('')}${[0,1,2,3,4].map(r=>CATS.map((_,c)=>{const id='b'+c+r;return`<button data-a="open" data-id="${id}" class="${on&&S.q===id?'cur':S.used[id]?'off':''}" aria-label="${esc(cat(c))} ${(r+1)*100}${S.used[id]?', played':''}">${(r+1)*100}</button>`}).join('')).join('')}</div>`},
-setup:()=>`<h2>Meme pictures</h2><p>Add your own screenshots before the party. Until then, the TV shows an emoji scene instead.</p><div class="memes">${[0,1,2,3,4].map(r=>{const q=cell('b1'+r);return`<div>${q.img?`<img src="/img/${q.img}" alt="">`:`<div class="no">${(r+1)*100}</div>`}<span><b>${esc(q.a)}</b><br>${esc(q.src)}</span>${photo(q.id,q.img)}</div>`}).join('')}</div>${assets?'':'<p></p>'}
-<h2>All 25 questions</h2>${edit?form():''}${CATS.map((_,c)=>`<details data-c="${c}" ${setup.o===c?'open':''}><summary style="font-weight:800;min-height:44px;cursor:pointer">${esc(cat(c))}</summary><div class="list"><button class="li" data-a="editq" data-id="cat${c}"><span>Rename category</span><span></span></button>${[0,1,2,3,4].map(r=>{const q=cell('b'+c+r);return`<button class="li" data-a="editq" data-id="${q.id}"><span>${q.v}: ${esc(q.a)}</span><span>${esc(q.q)}</span></button>`}).join('')}</div></details>`).join('')}
+<div class="bg">${S.cols.map(c=>`<p>${esc(cat(c))}</p>`).join('')}${ROWS.map(r=>S.cols.map(c=>{const id=picksOf(c)[r];return id?`<button data-a="open" data-id="${id}" class="${on&&S.q===id?'cur':S.used[id]?'off':''}" aria-label="${esc(cat(c))} ${(r+1)*100}${S.used[id]?', played':''}">${(r+1)*100}</button>`:'<button class="off" disabled aria-label="No question picked">–</button>'}).join('')).join('')}</div>
+${S.cols.some(c=>picksOf(c).length<5)?'<p>A dash means no question is picked yet. Add it in the Questions tab.</p>':''}`},
+bank:()=>view.c&&allCats().includes(view.c)?bankCat(view.c):bankHome(),
+setup(){const pics=S.cols.flatMap(picksOf).map(cell).filter(q=>q.d||q.img);return`${pics.length?`<h2>Pictures for tonight</h2><p>Add your own screenshots before the party. Until then, the TV shows an emoji scene instead.</p><div class="memes">${pics.map(q=>`<div>${q.img?`<img src="/img/${q.img}" alt="">`:`<div class="no">${q.v}</div>`}<span><b>${esc(q.a)}</b><br>${esc(q.cat)}</span>${photo(q.id,q.img)}</div>`).join('')}</div>`:''}
 <h2>Round 1 points</h2><div class="chips">${[50,100,200].map(n=>`<button data-a="pts" data-n="${n}" class="${S.pts===n?'on':''}">${n} a film</button>`).join('')}</div>
 <h2>Put it on the TV</h2><p>On a laptop, open <b>${esc(location.host)}/tv</b> in Chrome. Then use Chrome’s menu, Cast, and pick your Chromecast. Keep your phone here.</p>
-<h2>Start over</h2><div class="row"><button data-a="newgame">${sure?'Tap again to clear scores and played questions':'New game, same teams'}</button></div>
-${S.teams.length?`<div class="chips">${S.teams.map(t=>`<button data-a="rmteam" data-t="${t.id}">Remove ${esc(t.name)}</button>`).join('')}</div>`:''}`};
-const setup={o:null};
+<h2>Start over</h2><div class="row"><button data-a="newgame">${sure==='new'?'Tap again to clear scores and played questions':'New game, same teams'}</button></div>
+${S.teams.length?`<div class="chips">${S.teams.map(t=>`<button data-a="rmteam" data-t="${t.id}">Remove ${esc(t.name)}</button>`).join('')}</div>`:''}`}};
+let view={c:null,l:'all'};
 let hl='',later=0;
 function drawHost(){
   if(!$('pin').hidden||!FILMS.length)return;
   $('now').textContent=failed||(ready?'On TV: '+nowText():'Connecting…');$('undo').disabled=!hist.length;
   document.querySelectorAll('#host nav button').forEach(b=>b.classList.toggle('on',b.dataset.tab===tab));
   const f=document.activeElement;
-  if(f&&$('hb').contains(f)&&/INPUT|TEXTAREA/.test(f.tagName)&&f.type!=='file'&&!drawHost.force){later=1;return}
+  if(f&&$('hb').contains(f)&&/INPUT|TEXTAREA|SELECT/.test(f.tagName)&&f.type!=='file'&&!drawHost.force){later=1;return}
   drawHost.force=false;later=0;
   const h=HOST[tab]();if(h!==hl){$('hb').innerHTML=hl=h}}
 function draw(){if(mode==='tv')drawTv();if(mode==='host')drawHost()}
@@ -115,8 +138,19 @@ async function upload(file,id){
       const k=Math.min(1,1600/Math.max(im.naturalWidth,im.naturalHeight)),c=document.createElement('canvas');
       c.width=im.naturalWidth*k;c.height=im.naturalHeight*k;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(im,0,0,c.width,c.height);
       URL.revokeObjectURL(u);b=await new Promise(r=>c.toBlob(r,'image/jpeg',.87))}
-    const img=newId();await putImg(img,b);await keep(img,b);await saveEdit(id,{img});toast('Photo added')}
+    const img=newId();await putImg(img,b);await keep(img,b);
+    if(edit?.id===id){edit.img=img;force();toast('Photo ready. Tap Save to keep it.')}else{await saveEdit(id,{img});toast('Photo added')}}
   catch(e){toast('Photo not added: '+(e.message||'try a JPG or PNG'))}}
+
+/* A delete or reset needs a second tap within four seconds. */
+function twice(k){if(sure===k){sure=false;return true}sure=k;force();setTimeout(()=>{if(sure===k){sure=false;draw()}},4000);return false}
+async function drop(id){
+  const gone=k=>k===id||k.startsWith(id+'-');
+  E=Object.fromEntries(Object.entries(E).filter(([k])=>!gone(k)));S=clone(S);hist=[];
+  delete S.picks[id];for(const c in S.picks)S.picks[c]=S.picks[c].filter(q=>!gone(q));
+  if(S.q&&gone(S.q)){S.q=null;if(S.phase==='clue')S.phase='board'}
+  if(S.cols.includes(id))S.cols=S.cols.map(c=>c===id?allCats().find(x=>!S.cols.includes(x)):c);
+  force();try{await api('POST','/api/edit',{id,data:null});backup()}catch(e){toast('That was not deleted: '+e.message)}}
 
 const A={
 undo(){if(!hist.length)return;S=hist.pop();force();push()},
@@ -134,17 +168,37 @@ pts:d=>act(s=>{s.pts=+d.n}),
 adj:d=>act(s=>{const t=s.teams.find(x=>x.id===d.t);if(t)t.score+=+d.v}),
 mark:d=>act(s=>{const t=s.teams.find(x=>x.id===d.t);if(!t)return;const m=s.marks[d.id]=s.marks[d.id]||{},o=m[d.t]||0,v=+d.v,n=Math.sign(o)===Math.sign(v)?0:v;t.score+=n-o;n?m[d.t]=n:delete m[d.t];if(n>0&&s.phase==='clue')s.turn=d.t}),
 rmteam:d=>act(s=>{s.teams=s.teams.filter(t=>t.id!==d.t);if(s.turn===d.t)s.turn=null}),
-newgame(){if(!sure){sure=true;draw();setTimeout(()=>{sure=false;draw()},4000);return}sure=false;act(s=>{const p=s.pts;Object.assign(s,fresh(s.teams.map(t=>({...t,score:0}))),{pts:p})});toast('New game ready')},
+newgame(){if(!twice('new'))return;act(s=>{const{pts,cols,picks}=s;Object.assign(s,fresh(s.teams.map(t=>({...t,score:0}))),{pts,cols,picks})});toast('New game ready')},
+see(d){view={c:d.c||null,l:'all'};edit=null;force();scrollTo(0,0)},
+filter(d){view.l=d.l;draw()},
+toggle(d){const c=catOf(d.id),p=picksOf(c);if(!p.includes(d.id)&&p.length>=5)return toast('Five are already picked. Remove one first.');
+  act(s=>{s.picks[c]=p.includes(d.id)?p.filter(x=>x!==d.id):[...p,d.id]})},
+up:d=>{const c=catOf(d.id),p=[...picksOf(c)],i=p.indexOf(d.id);if(i<1)return;[p[i-1],p[i]]=[p[i],p[i-1]];act(s=>{s.picks[c]=p})},
+clear:()=>act(s=>{s.picks[view.c]=[]}),
+auto(){const c=view.c,mix=a=>a.map(x=>[Math.random(),x]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]),q=mix(qids(c).map(cell)).sort((a,b)=>!!S.used[a.id]-!!S.used[b.id]);
+  if(!q.length)return toast('Add some questions first.');
+  const out=[];for(const[l,n]of[['E',2],['M',2],['H',1]])out.push(...q.filter(x=>x.l===l).slice(0,n));
+  for(const x of q)if(out.length<5&&!out.includes(x))out.push(x);
+  out.sort((a,b)=>'EMH'.indexOf(a.l)-'EMH'.indexOf(b.l));act(s=>{s.picks[c]=out.map(x=>x.id)})},
+addq(){edit={id:view.c+'-x'+uid(),isNew:true,own:true,l:view.l==='all'?'M':view.l,img:'',d:{q:'',a:''}};draw();$('form')?.scrollIntoView({block:'center'})},
+lvl(d){edit.l=d.l;force()},
+noimg(){edit.img='';force()},
 editq(d){const id=d.id;if(!ready)return toast('Still connecting, one moment.');
-  if(id.startsWith('cat'))edit={id,d:{name:cat(+id[3])}};
-  else if(id[0]==='e'){const f=film(+id.slice(1));edit={id,d:{emo:f.emo,a:f.a,h:f.h}}}
-  else{const q=cell(id);edit={id,d:{q:q.q,a:q.a}}}
-  draw();$('hb').querySelector('.q')?.scrollIntoView({block:'center'})},
-saveq(){const{id,d}=edit;edit=null;const o=id[0]==='e'?film(+id.slice(1)):id[0]==='b'?cell(id):{name:cat(+id[3])};
-  const ch={};for(const k in d)if(d[k].trim()!==o[k])ch[k]=d[k].trim();
-  if(Object.keys(ch).length)saveEdit(id,ch);else force()},
+  if(id.includes('-')){const q=cell(id);edit={id,own:q.own,l:q.l,img:q.img,d:{q:q.q,a:q.a}}}
+  else if(/^e\d+$/.test(id)){const f=film(+id.slice(1));edit={id,d:{emo:f.emo,a:f.a,h:f.h}}}
+  else edit={id,d:{name:cat(id)}};
+  draw();$('form')?.scrollIntoView({block:'center'})},
+async saveq(){const{id,d,isNew}=edit,isQ=id.includes('-'),o=isQ?cell(id):/^e\d+$/.test(id)?film(+id.slice(1)):{name:cat(id)};
+  if(isNew&&(!d.a.trim()||!(d.q.trim()||edit.img)))return toast('Add an answer, and a question or a photo.');
+  const ch={};for(const k in d)if(isNew||d[k].trim()!==o[k])ch[k]=d[k].trim();
+  if(isQ){if(isNew||edit.l!==o.l)ch.l=edit.l;if(edit.img!==o.img)ch.img=edit.img}
+  if(/^c_/.test(id)&&!isQ&&ch.name==='')return toast('Give the category a name.');
+  edit=null;if(Object.keys(ch).length)await saveEdit(id,ch);else force();
+  if(isNew&&E[id]&&picksOf(catOf(id)).length<5)A.toggle({id})},
+delq(){const id=edit.id;if(!twice(id))return;edit=null;drop(id)},
+delcat(d){if(!twice(d.id))return;edit=null;view.c=null;drop(d.id)},
 cancel(){edit=null;force()},
-resetq(){const{id,d}=edit;edit=null;saveEdit(id,Object.fromEntries(Object.keys(d).map(k=>[k,''])))},
+resetq(){const{id,d}=edit;edit=null;saveEdit(id,{...Object.fromEntries(Object.keys(d).map(k=>[k,''])),l:''})},
 rmimg:d=>saveEdit(d.id,{img:''})};
 
 document.addEventListener('click',e=>{
@@ -153,13 +207,16 @@ document.addEventListener('click',e=>{
   else if(d.tab){tab=d.tab;edit=null;force();scrollTo(0,0)}
   else if(b.id==='fs')loud();
   else if(d.a){if(['film','open','phase','undo','next','prev'].includes(d.a))edit=null;A[d.a](d)}});
-document.addEventListener('toggle',e=>{if(e.target.dataset?.c&&e.target.isConnected){const c=+e.target.dataset.c;if(e.target.open)setup.o=c;else if(setup.o===c)setup.o=null}},true);
 document.addEventListener('input',e=>{const k=e.target.dataset?.d;if(k&&edit)edit.d[k]=e.target.value});
 document.addEventListener('change',e=>{const t=e.target,d=t.dataset;
   if(d.up&&t.files[0])upload(t.files[0],d.up);
+  if(d.col){const i=+d.col,n=t.value;t.blur();return act(s=>{const j=s.cols.indexOf(n);if(j>=0)s.cols[j]=s.cols[i];s.cols[i]=n})}
   if(d.name&&t.value.trim())act(s=>{const x=s.teams.find(x=>x.id===d.name);if(x)x.name=t.value.trim()});
   if(d.score){const n=parseInt(t.value.replace('−','-'),10);if(Number.isFinite(n))act(s=>{const x=s.teams.find(x=>x.id===d.score);if(x)x.score=n});else later=1}});
-document.addEventListener('submit',e=>{e.preventDefault();const i=$('newteam'),v=i?.value.trim();if(e.target.id==='pinf')return login();if(!v||!ready)return ready||toast('Still connecting, one moment.');
+document.addEventListener('submit',e=>{e.preventDefault();const i=$('newteam'),v=i?.value.trim();if(e.target.id==='pinf')return login();
+  if(e.target.id==='catf'){const n=$('newcat').value.trim();if(!n)return;if(!ready)return toast('Still connecting, one moment.');
+    const id='c_'+uid();$('newcat').value='';view={c:id,l:'all'};return saveEdit(id,{name:n})}
+  if(!v||!ready)return ready||toast('Still connecting, one moment.');
   i.value='';act(s=>{const c=COLORS.find(c=>!s.teams.some(t=>t.c===c))||COLORS[0];s.teams.push({id:uid(),name:v,score:0,c})});force();$('newteam')?.focus()});
 function loud(){try{ac=ac||new (window.AudioContext||webkitAudioContext)();ac.resume()}catch{}document.documentElement.requestFullscreen?.().catch(()=>{});$('fs').hidden=true}
 document.addEventListener('fullscreenchange',()=>{$('fs').hidden=!!document.fullscreenElement});
@@ -181,7 +238,7 @@ const keep=(id,b)=>idb('readwrite',s=>s.put(b,id)).catch(()=>{});
 function backup(){try{localStorage.filmi=JSON.stringify({S,E})}catch{}}
 async function restore(){
   let o;try{o=JSON.parse(localStorage.filmi)}catch{}
-  if(!o||!(o.S.teams.length||Object.keys(o.E).length))return false;
+  if(!o?.S||!o.E)return false;
   for(const k in o.E){const id=o.E[k].img;if(!id)continue;const b=await idb('readonly',s=>s.get(id)).catch(()=>null);if(b)await putImg(id,b).catch(()=>{});else delete o.E[k].img}
   await api('POST','/api/restore',o);toast('Game restored from this phone');return true}
 
@@ -195,7 +252,7 @@ function connect(){
   es.onmessage=async e=>{
     const m=JSON.parse(e.data);clearTimeout(slow);
     if(me==='tv'){P=m;S={...fresh(),...m.S};ready=true;note('');for(const i of m.imgs)new Image().src='/img/'+i;return}
-    ({FILMS,CATS,BOARD}=m);$('pin').hidden=true;
+    if(m.BANK)({FILMS,BANK}=m);$('pin').hidden=true;
     if(m.rev===0&&!ready)try{if(await restore())return}catch{redo=setTimeout(connect,2500);return note('Could not restore the game yet. Retrying…')}
     const first=!ready;ready=true;E=m.E;if(!busy)S={...fresh(),...m.S};if(m.rev)backup();first||failed?note(''):draw()};
   es.onerror=()=>{ready=false;if(es.readyState!==2)return note('Connection lost. Reconnecting…')
@@ -205,7 +262,7 @@ async function login(){const b=$('pinb');b.disabled=true;$('pine').textContent='
   try{await api('POST','/api/login',{pin:$('pinv').value.trim()});$('pinv').value='';$('pin').hidden=true;connect()}
   catch(e){$('pine').textContent=e.message}b.disabled=false}
 async function route(){const h=location.pathname.slice(1);mode=h==='tv'||h==='host'?h:'home';for(const m of['home','tv','host'])$(m).hidden=m!==mode;
-  last=hl='';P={S:{},cats:[],imgs:[]};art.style.display='';(mode==='tv'?$('tv'):$('home')).prepend(art);
+  last=hl='';P={S:{},board:[],imgs:[]};art.style.display='';(mode==='tv'?$('tv'):$('home')).prepend(art);
   if(mode==='host'){$('now').textContent='Connecting…';const st=await fetch('/api/me').then(r=>r.status,()=>0);if(st===401)return askPin()}
   connect();if(mode==='tv')draw()}
 addEventListener('popstate',route);
