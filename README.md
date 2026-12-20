@@ -21,3 +21,5 @@ Then open http://localhost:3000. There is nothing to install: it uses only Node 
 - `questions.js` holds the questions. You can also edit and add them from the host's Questions tab.
 
 Render's free plan forgets everything when the server sleeps. The host's phone keeps a copy of the teams, scores, edits and photos, and puts it back the next time you open `/host` in the same browser.
+
+The welcome-screen music (`public/music.mp3`) is an original track made by `music/compose.py`. Run `python3 music/compose.py` to rebuild it, then convert `battle.wav` to MP3 with ffmpeg.

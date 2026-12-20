@@ -6,7 +6,7 @@ if(!PIN)console.warn('HOST_PIN is not set, so nobody can sign in as host.');
 const TOKEN=crypto.createHmac('sha256','filmi-faceoff:'+PIN).update('host').digest('hex');
 
 /* ---------- game (in memory; the host's phone keeps a backup) ---------- */
-let S={phase:'lobby',teams:[],e:0,ans:false,hint:false,q:null,used:{},marks:{},turn:null,timer:null,pts:100,cols:COLS,picks:{},step:100,auto:30,sfx:null};
+let S={phase:'lobby',teams:[],e:0,ans:false,hint:false,q:null,used:{},marks:{},turn:null,timer:null,pts:100,cols:COLS,picks:{},step:100,auto:30,sfx:null,music:1,vol:60};
 let E={},rev=0;
 const images=new Map(),tv=new Set(),hosts=new Set();
 const PHASES=['lobby','emoji','board','clue','scores','final'];
@@ -39,6 +39,7 @@ function cleanState(b){
   return{phase,teams,e:Math.max(0,Math.min(FILMS.length-1,num(b.e))),ans:!!b.ans,hint:!!b.hint,q,used:pick(b.used,itemId,()=>1),
     marks:pick(b.marks,itemId,m=>pick(m,has,num)),turn:has(b.turn)?b.turn:null,timer,pts:Math.max(1,Math.min(1e5,num(b.pts)))||100,cols,picks,
     step:Math.max(1,Math.min(1e5,num(b.step)))||100,auto:b.auto==null?30:Math.max(0,Math.min(600,num(b.auto))),
+    music:b.music===0||b.music===false?0:1,vol:b.vol==null?60:Math.max(0,Math.min(100,num(b.vol))),
     sfx:b.sfx&&typeof b.sfx==='object'?{id:str(b.sfx.id,12),k:b.sfx.k==='n'?'n':'y'}:null}}
 function cleanEdit(id,d,e=E){
   if(id==='wall'){const o={};if(IMG.test(d?.img))o.img=d.img;if(typeof d?.imgs==='string'&&/^[a-f0-9]{32}(,[a-f0-9]{32}){0,11}$/.test(d.imgs))o.imgs=d.imgs;return o}
@@ -53,7 +54,7 @@ function dropEdit(id){const gone=/^c_/.test(id)&&!id.includes('-')?Object.keys(E
 /* What the big screen may know: no answer leaves the server until the host reveals it. */
 const blanks=a=>a.split(' ').map(w=>[...w.replace(/[\p{L}\p{N}]/gu,'_')].join(' ')).join('    ');
 function publicView(){
-  const s={phase:S.phase,teams:S.teams,e:S.e,ans:S.ans,hint:S.hint,q:S.q,sfx:S.sfx,turn:S.turn,timer:S.timer&&{id:S.timer.id,left:S.timer.end-Date.now()}};
+  const s={phase:S.phase,teams:S.teams,e:S.e,ans:S.ans,hint:S.hint,q:S.q,sfx:S.sfx,music:S.music,vol:S.vol,turn:S.turn,timer:S.timer&&{id:S.timer.id,left:S.timer.end-Date.now()}};
   let item=null;
   if(S.phase==='emoji'){const f=FILMS[S.e],o=E['e'+S.e]||{},a=o.a||f[1],h=o.h??String(f[2]);
     item={emo:o.emo||f[0]};if(S.hint)item.hint=blanks(a)+(h?'     '+h:'');if(S.ans)item.a=a}
@@ -78,7 +79,7 @@ const body=async(req,max=3e5)=>{try{const o=JSON.parse(await read(req,max));if(o
 function sniff(b){if(b[0]===255&&b[1]===216)return'image/jpeg';if(b.subarray(1,4).toString()==='PNG')return'image/png';if(b.subarray(0,3).toString()==='GIF')return'image/gif';if(b.subarray(8,12).toString()==='WEBP')return'image/webp'}
 const dir=path.join(__dirname,'public');
 const file=(f,t)=>({data:fs.readFileSync(path.join(dir,f)),t});
-const PAGE=file('index.html','text/html; charset=utf-8'),FILES={'/':PAGE,'/tv':PAGE,'/host':PAGE,'/app.js':file('app.js','text/javascript; charset=utf-8'),'/icon.svg':file('icon.svg','image/svg+xml')};
+const PAGE=file('index.html','text/html; charset=utf-8'),FILES={'/music.mp3':file('music.mp3','audio/mpeg'),'/':PAGE,'/tv':PAGE,'/host':PAGE,'/app.js':file('app.js','text/javascript; charset=utf-8'),'/icon.svg':file('icon.svg','image/svg+xml')};
 const SEC={'x-content-type-options':'nosniff','referrer-policy':'no-referrer','x-frame-options':'DENY',
   'content-security-policy':"default-src 'self'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; frame-ancestors 'none'"};
 
