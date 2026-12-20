@@ -1,6 +1,6 @@
-# Filmi Faceoff
+# Family Faceoff
 
-A Bollywood trivia party game. Cast `/tv` to the TV and run the game from `/host` on your phone.
+A family trivia party game. Cast `/tv` to the TV and run the game from `/host` on your phone.
 
 - **Round 1:** name the film from its emojis (20 films).
 - **Round 2:** a 25-question board. The host picks five categories and five questions in each from the bank, or adds new ones.

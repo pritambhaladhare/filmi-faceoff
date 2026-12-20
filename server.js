@@ -6,7 +6,7 @@ if(!PIN)console.warn('HOST_PIN is not set, so nobody can sign in as host.');
 const TOKEN=crypto.createHmac('sha256','filmi-faceoff:'+PIN).update('host').digest('hex');
 
 /* ---------- game (in memory; the host's phone keeps a backup) ---------- */
-let S={phase:'lobby',teams:[],e:0,ans:false,hint:false,q:null,used:{},marks:{},turn:null,timer:null,pts:100,cols:COLS,picks:{}};
+let S={phase:'lobby',teams:[],e:0,ans:false,hint:false,q:null,used:{},marks:{},turn:null,timer:null,pts:100,cols:COLS,picks:{},step:100,auto:30,sfx:null};
 let E={},rev=0;
 const images=new Map(),tv=new Set(),hosts=new Set();
 const PHASES=['lobby','emoji','board','clue','scores','final'];
@@ -37,8 +37,11 @@ function cleanState(b){
   const picks=pick(b.picks,c=>isCat(c),(v)=>v);for(const c in picks)picks[c]=[...new Set(Array.isArray(picks[c])?picks[c]:[])].filter(q=>typeof q==='string'&&catOf(q)===c&&isQ(q)).slice(0,5);
   if(b.timer){const id=str(b.timer.id,12),dur=Math.max(1,Math.min(600,num(b.timer.dur)));timer=S.timer?.id===id?S.timer:{id,dur,end:Date.now()+dur*1000}}
   return{phase,teams,e:Math.max(0,Math.min(FILMS.length-1,num(b.e))),ans:!!b.ans,hint:!!b.hint,q,used:pick(b.used,itemId,()=>1),
-    marks:pick(b.marks,itemId,m=>pick(m,has,num)),turn:has(b.turn)?b.turn:null,timer,pts:num(b.pts)||100,cols,picks}}
+    marks:pick(b.marks,itemId,m=>pick(m,has,num)),turn:has(b.turn)?b.turn:null,timer,pts:Math.max(1,Math.min(1e5,num(b.pts)))||100,cols,picks,
+    step:Math.max(1,Math.min(1e5,num(b.step)))||100,auto:b.auto==null?30:Math.max(0,Math.min(600,num(b.auto))),
+    sfx:b.sfx&&typeof b.sfx==='object'?{id:str(b.sfx.id,12),k:b.sfx.k==='n'?'n':'y'}:null}}
 function cleanEdit(id,d,e=E){
+  if(id==='wall'){const o={};if(IMG.test(d?.img))o.img=d.img;if(typeof d?.imgs==='string'&&/^[a-f0-9]{32}(,[a-f0-9]{32}){0,11}$/.test(d.imgs))o.imgs=d.imgs;return o}
   const [c,n,x]=id.split('-'),own=/^c_[a-z0-9]{4,10}$/.test(id);
   const keys=FILM_ID.test(id)?['emo','a','h']:bank(id)||own?['name']:isQ(id,e)||(x===undefined&&isCat(c,e)&&/^x[a-z0-9]{4,10}$/.test(n||''))?['q','a','l','img']:null;if(!keys)return null;
   const o={};for(const k of keys)if(typeof d?.[k]==='string'&&d[k]&&(k!=='img'||IMG.test(d[k]))&&(k!=='l'||/^[EMH]$/.test(d[k])))o[k]=d[k].slice(0,k==='name'?40:300);
@@ -50,14 +53,14 @@ function dropEdit(id){const gone=/^c_/.test(id)&&!id.includes('-')?Object.keys(E
 /* What the big screen may know: no answer leaves the server until the host reveals it. */
 const blanks=a=>a.split(' ').map(w=>[...w.replace(/[\p{L}\p{N}]/gu,'_')].join(' ')).join('    ');
 function publicView(){
-  const s={phase:S.phase,teams:S.teams,e:S.e,ans:S.ans,hint:S.hint,q:S.q,turn:S.turn,timer:S.timer&&{id:S.timer.id,left:S.timer.end-Date.now()}};
+  const s={phase:S.phase,teams:S.teams,e:S.e,ans:S.ans,hint:S.hint,q:S.q,sfx:S.sfx,turn:S.turn,timer:S.timer&&{id:S.timer.id,left:S.timer.end-Date.now()}};
   let item=null;
   if(S.phase==='emoji'){const f=FILMS[S.e],o=E['e'+S.e]||{},a=o.a||f[1],h=o.h??String(f[2]);
     item={emo:o.emo||f[0]};if(S.hint)item.hint=blanks(a)+(h?'     '+h:'');if(S.ans)item.a=a}
   const board=S.cols.map(c=>{const p=picksOf(c);return{name:catName(c),open:[0,1,2,3,4].map(i=>!!p[i]&&!S.used[p[i]])}});
   if(S.phase==='clue'){const q=question(S.q),c=catOf(S.q);
-    item={cat:catName(c),v:(Math.max(0,picksOf(c).indexOf(S.q))+1)*100,q:q.q,emo:q.emo,img:q.img,d:q.d};if(S.ans){item.a=q.a;item.src=q.src}}
-  return{S:s,item,board,total:FILMS.length,imgs:S.cols.flatMap(picksOf).map(q=>E[q]?.img).filter(Boolean)}}
+    item={cat:catName(c),v:(Math.max(0,picksOf(c).indexOf(S.q))+1)*S.step,q:q.q,emo:q.emo,img:q.img,d:q.d};if(S.ans){item.a=q.a;item.src=q.src}}
+  return{S:s,item,board,step:S.step,wall:E.wall?.img||'',total:FILMS.length,imgs:[E.wall?.img,...(E.wall?.imgs||'').split(',')].filter(Boolean).concat(S.cols.flatMap(picksOf).map(q=>E[q]?.img).filter(Boolean))}}
 const hostView=()=>({S,E,rev});
 const send=(res,o)=>res.write('data: '+JSON.stringify(o)+'\n\n');
 function changed(){rev++;const p=publicView(),h=hostView();tv.forEach(r=>send(r,p));hosts.forEach(r=>send(r,h))}
@@ -105,7 +108,8 @@ async function handle(req,res){
     if(b.data===null){dropEdit(id);S=cleanState(S);changed();return json(res,200,{rev})}
     const o=cleanEdit(id,b.data);if(!o)return json(res,400,{error:'Unknown question'});
     if(!E[id]&&Object.keys(E).length>=1500)return json(res,400,{error:'The question bank is full.'});
-    const old=E[id]?.img;if(old&&old!==o.img)images.delete(old);E={...E,[id]:o};changed();return json(res,200,{rev})}
+    if(id==='wall'){const keep=new Set([o.img,...(o.imgs||'').split(',')]);for(const i of[E.wall?.img,...(E.wall?.imgs||'').split(',')])if(i&&!keep.has(i))images.delete(i)}
+    else{const old=E[id]?.img;if(old&&old!==o.img)images.delete(old)}E={...E,[id]:o};changed();return json(res,200,{rev})}
   if(m==='POST'&&u==='/api/restore'){if(rev)return json(res,200,{rev});const b=await body(req,2e6),e=modernKeys(b.E),next={};
     for(const k of Object.keys(e).sort((a,b)=>a.includes('-')-b.includes('-')).slice(0,1500)){const o=cleanEdit(k,e[k],next);if(o)next[k]=o}
     E=next;const s=b.S||{};S=cleanState({...s,q:modern(String(s.q)),used:modernKeys(s.used),marks:modernKeys(s.marks)});changed();return json(res,200,{rev})}
@@ -115,5 +119,5 @@ async function handle(req,res){
     images.set(id,{data,t});return json(res,200,{id})}
   json(res,404,{error:'Not found'})}
 const server=http.createServer((q,s)=>handle(q,s).catch(e=>{if(!e.code)console.error(e);if(!s.headersSent)json(s,Number.isInteger(e.code)?e.code:500,{error:Number.isInteger(e.code)?e.message:'Something went wrong'})}));
-server.listen(PORT,'0.0.0.0',()=>console.log('Filmi Faceoff on port '+PORT));
+server.listen(PORT,'0.0.0.0',()=>console.log('Family Faceoff on port '+PORT));
 process.on('SIGTERM',()=>process.exit(0));
