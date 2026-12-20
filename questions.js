@@ -8,11 +8,11 @@ const FILMS=[
 ['👻💃🏚️🔔','Bhool Bhulaiyaa',2007],['🎩👨⌚👀❓','Mr. India',1987],['🏀👫⛺💫','Kuch Kuch Hota Hai',1998],['🙈🎹🔪🐇','Andhadhun',2018],['👑💃🧱💔','Mughal-e-Azam',1960]];
 const CATS=['Bollywood','Meme dialogues','Ramayana','New York & New Jersey','Mumbai'];
 const BOARD=[
-[['Which film gave us the friends Jai and Veeru?','Sholay'],
- ['Who played Circuit, Munna Bhai’s loyal sidekick?','Arshad Warsi'],
- ['Which 2000 film was Hrithik Roshan’s debut as a leading man?','Kaho Naa... Pyaar Hai'],
- ['Who directed Dilwale Dulhania Le Jayenge?','Aditya Chopra'],
- ['Which 1957 film was the first from India to be nominated for an Oscar?','Mother India']],
+[['In 3 Idiots, what is Rancho’s real name?','Phunsukh Wangdu'],
+ ['Who played Chandramukhi in the 2002 film Devdas?','Madhuri Dixit'],
+ ['In which film do Akshay, Riteish and Fardeen find a baby left at their door?','Heyy Babyy'],
+ ['Which film was Ranbir Kapoor’s debut as a leading man?','Saawariya'],
+ ['Which star of Anand is known as the first superstar of Hindi cinema?','Rajesh Khanna']],
 [['An engineering professor is baffled by a student’s textbook definition of a machine.','Arey, kehna kya chahte ho?','👨‍🏫📖🤯','3 Idiots'],
  ['A landlord in thick glasses, fed up with his two tenants, pleads with the heavens.','Utha le re baba!','👓🙏☁️','Hera Pheri'],
  ['A furious mother-in-law investigates an empty pressure cooker on the stove.','Rasode mein kaun tha?','👵😡🍲','Saath Nibhaana Saathiya'],
