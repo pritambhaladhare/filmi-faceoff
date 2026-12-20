@@ -28,9 +28,9 @@ const BOARD=[
  ['Which road through Edison and Iselin is famous for its Indian shops and food?','Oak Tree Road'],
  ['Which New Jersey township is home to the BAPS Swaminarayan Akshardham temple?','Robbinsville'],
  ['What is the nickname of the stretch of Lexington Avenue near 28th Street lined with Indian restaurants?','Curry Hill']],
-[['Which waterfront arch was built to mark a 1911 royal visit, and is where the Elephanta ferries leave from?','Gateway of India'],
- ['Which curving seafront road is nicknamed the Queen’s Necklace?','Marine Drive'],
- ['Which grand railway station used to be called Victoria Terminus?','Chhatrapati Shivaji Maharaj Terminus (CSMT)'],
- ['Which shrine sits on an islet, with a causeway that high tide can cover?','Haji Ali Dargah'],
- ['Which ancient Buddhist caves are inside Sanjay Gandhi National Park?','Kanheri Caves']]];
+[['Which open-air laundry near Mahalaxmi station is a tourist attraction?','Dhobi Ghat'],
+ ['Which Hindu god are the main Elephanta Caves dedicated to?','Shiva'],
+ ['Which Colaba café, open since 1871, features in the novel Shantaram?','Leopold Cafe'],
+ ['Which old Portuguese fort overlooks the Bandra-Worli Sea Link?','Bandra Fort'],
+ ['Which golden-domed meditation hall stands near Gorai?','Global Vipassana Pagoda']]];
 module.exports={FILMS,CATS,BOARD};
