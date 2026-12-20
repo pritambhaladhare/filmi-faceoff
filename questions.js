@@ -8,11 +8,11 @@ const FILMS=[
 ['👻💃🏚️🔔','Bhool Bhulaiyaa',2007],['🎩👨⌚👀❓','Mr. India',1987],['🏀👫⛺💫','Kuch Kuch Hota Hai',1998],['🙈🎹🔪🐇','Andhadhun',2018],['👑💃🧱💔','Mughal-e-Azam',1960]];
 const CATS=['Bollywood','Meme dialogues','Ramayana','New York & New Jersey','Mumbai'];
 const BOARD=[
-[['Which actor do fans call King Khan?','Shah Rukh Khan'],
- ['Who played Gabbar Singh in Sholay?','Amjad Khan'],
- ['Which 2001 Aamir Khan film was nominated for the Best Foreign Language Film Oscar?','Lagaan'],
- ['Who composed the music for both Dil Se and Rang De Basanti?','A. R. Rahman'],
- ['Released in 1913, what is regarded as India’s first full-length feature film?','Raja Harishchandra']],
+[['Which film gave us the friends Jai and Veeru?','Sholay'],
+ ['Who played Circuit, Munna Bhai’s loyal sidekick?','Arshad Warsi'],
+ ['Which 2000 film was Hrithik Roshan’s debut as a leading man?','Kaho Naa... Pyaar Hai'],
+ ['Who directed Dilwale Dulhania Le Jayenge?','Aditya Chopra'],
+ ['Which 1957 film was the first from India to be nominated for an Oscar?','Mother India']],
 [['An engineering professor is baffled by a student’s textbook definition of a machine.','Arey, kehna kya chahte ho?','👨‍🏫📖🤯','3 Idiots'],
  ['A landlord in thick glasses, fed up with his two tenants, pleads with the heavens.','Utha le re baba!','👓🙏☁️','Hera Pheri'],
  ['A furious mother-in-law investigates an empty pressure cooker on the stove.','Rasode mein kaun tha?','👵😡🍲','Saath Nibhaana Saathiya'],
