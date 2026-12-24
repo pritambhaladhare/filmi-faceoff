@@ -120,9 +120,9 @@ setup(){const w=E.wall||{},wl=(w.imgs||'').split(',').filter(Boolean),opt=(k,lis
 <div class="walls">${wl.map(id=>`<figure class="${w.img===id?'on':''}"><img src="/img/${id}" alt="Wallpaper"><div class="row">${w.img===id?'<button disabled>In use</button>':`<button class="main" data-a="wall" data-img="${id}">Use</button>`}<button data-a="wallrm" data-img="${id}" aria-label="Delete this wallpaper">Delete</button></div></figure>`).join('')}</div>
 <div class="row">${photo('wall',0).replace('Add photo','Upload a wallpaper')}${w.img?'<button data-a="wall">Use the built-in art</button>':''}</div>
 <h2>Welcome music</h2><p>Original tracks that loop on the TV’s welcome screen and fade out when the game starts.</p>
-<div class="chips">${[[1,'Battle theme'],[2,'Zarakai (bass anthem)']].map(([n,l])=>`<button data-a="set" data-k="track" data-n="${n}" class="${(S.track===2?2:1)===n?'on':''}">${l}</button>`).join('')}</div>
+<div class="chips">${[[1,'Battle theme'],[2,'Zarakai (bass anthem)'],[3,'Foster City vs Jersey City']].map(([n,l])=>`<button data-a="set" data-k="track" data-n="${n}" class="${(TRACKS[S.track]?S.track:1)===n?'on':''}">${l}</button>`).join('')}</div>
 <div class="chips"><button data-a="set" data-k="music" data-n="1" class="${S.music!==0?'on':''}">On</button><button data-a="set" data-k="music" data-n="0" class="${S.music===0?'on':''}">Off</button>${[[30,'Quiet'],[60,'Medium'],[90,'Loud']].map(([n,l])=>`<button data-a="set" data-k="vol" data-n="${n}" class="${S.vol===n?'on':''}">${l}</button>`).join('')}</div>
-<audio controls preload="none" src="${S.track===2?'/music2.mp3':'/music.mp3'}" style="width:100%"></audio><p>The player above is a preview on this phone only.</p>
+<audio controls preload="none" src="${(TRACKS[S.track]||TRACKS[1]).file}" style="width:100%"></audio><p>The player above is a preview on this phone only.</p>
 <h2>Board points</h2><p>What the five rows are worth. Change any single question from its own screen.</p>${opt('step',[10,50,100,200,500],n=>`${n} to ${n*5}`)}
 <h2>Question timer</h2><p>Starts on the TV as soon as you open a board question.</p>${opt('auto',[0,15,30,45,60],n=>n?n+' seconds':'Off')}
 ${pics.length?`<h2>Pictures for tonight</h2><p>Add your own screenshots before the party. Until then, the TV shows an emoji scene instead.</p><div class="memes">${pics.map(q=>`<div>${q.img?`<img src="/img/${q.img}" alt="">`:`<div class="no">${q.v}</div>`}<span><b>${esc(q.a)}</b><br>${esc(q.cat)}</span>${photo(q.id,q.img)}</div>`).join('')}</div>`:''}
@@ -245,10 +245,10 @@ document.addEventListener('submit',e=>{e.preventDefault();const i=$('newteam'),v
   if(!v||!ready)return ready||toast('Still connecting, one moment.');
   i.value='';act(s=>{const c=COLORS.find(c=>!s.teams.some(t=>t.c===c))||COLORS[0];s.teams.push({id:uid(),name:v,score:0,c})});force();$('newteam')?.focus()});
 /* Battle theme on the welcome screen: an original track (music/compose.py), looped with no gap. */
-const TRACKS={1:{file:'/music.mp3',loop:51.2},2:{file:'/music2.mp3',loop:60}},mus={buf:{},load:{}};
+const TRACKS={1:{file:'/music.mp3',loop:51.2},2:{file:'/music2.mp3',loop:60},3:{file:'/music3.mp3',loop:96}},mus={buf:{},load:{}};
 function music(){
   if(mode!=='tv'||!ac)return;
-  const k=S.track===2?2:1,tr=TRACKS[k],want=S.phase==='lobby'&&S.music!==0,vol=(S.vol??60)/100*.7;
+  const k=TRACKS[S.track]?S.track:1,tr=TRACKS[k],want=S.phase==='lobby'&&S.music!==0,vol=(S.vol??60)/100*.7;
   if(mus.src&&(!want||mus.k!==k)){const{src:s,g}=mus;mus.src=null;g.gain.setTargetAtTime(0,ac.currentTime,.4);setTimeout(()=>{try{s.stop()}catch{}g.disconnect()},2500)}
   if(want){
     const buf=mus.buf[k];
