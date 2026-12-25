@@ -41,12 +41,20 @@ function act(f){
 const seg=s=>Intl.Segmenter?[...new Intl.Segmenter().segment(s)].length:[...s].length;
 const strip=()=>S.teams.map(t=>`<div style="--c:${t.c}" class="${S.turn===t.id&&S.phase==='board'?'pick':''}"><span>${esc(t.name)}</span><b>${+t.score}</b></div>`).join('');
 const VIEW={
-lobby:()=>`<div class="lob ${P.wall?'pic':''}">${P.wall?`<img class="wall" src="/img/${P.wall}" alt="">`:'<h1 class="chrome">Family<br>Faceoff</h1>'}<div class="tix">${S.teams.length?'':'<div style="--c:#ffb91d">Waiting for teams</div>'}${S.teams.map(t=>`<div style="--c:${t.c}">${esc(t.name)}</div>`).join('')}</div></div>`,
+lobby:()=>`<div class="lob ${P.wall?'pic':''}">${joinCard()}${P.wall?`<img class="wall" src="/img/${P.wall}" alt="">`:'<h1 class="chrome">Family<br>Faceoff</h1>'}<div class="tix">${S.teams.length?'':'<div style="--c:#ffb91d">Waiting for teams</div>'}${S.teams.map(t=>`<div style="--c:${t.c}">${esc(t.name)}${P.players?.[t.id]?.length?`<small>${esc(P.players[t.id].join(', '))}</small>`:''}</div>`).join('')}</div></div>`,
 emoji(){const f=film(S.e);return`<div class="tvh"><h2>Name the film</h2></div><div class="film"><div><div class="emo" style="font-size:calc(var(--u)*${Math.min(15,66/Math.max(1,seg(f.emo)))})">${esc(f.emo)}</div>${S.ans?`<div class="ans">${esc(f.a)}</div>`:S.hint?`<div class="hint">${esc(f.hint)}</div>`:`<div class="hint">Film ${S.e+1} of ${P.total}</div>`}</div></div>`},
 board:()=>`<div class="grid">${P.board.map(c=>`<div class="cat">${esc(c.name)}</div>`).join('')}${ROWS.map(r=>P.board.map(c=>`<div class="val ${c.open[r]?'':'off'}">${(r+1)*P.step}</div>`).join('')).join('')}</div>`,
-clue(){const q=cell(S.q);return`<div class="tvh"><h2>${esc(q.cat)} for ${q.v}</h2></div><div class="clue">${q.img?`<div class="in pic"><img src="/img/${q.img}" alt=""><p>${esc(q.d||!q.q?'What’s the dialogue?':q.q)}</p></div>`:`<div class="in"><div class="stack">${q.emo?`<div class="emo" style="font-size:calc(var(--u)*9)">${esc(q.emo)}</div>`:''}<p>${esc(q.q)}</p>${q.d?'<div class="hint">What’s the dialogue?</div>':''}</div></div>`}${S.ans?`<div class="band"><div class="ans">${esc(q.a)}</div>${q.src?esc(q.src):''}</div>`:''}</div>`},
+clue(){const q=cell(S.q);return`<div class="tvh"><h2>${esc(q.cat)} for ${q.v}</h2></div><div class="clue">${q.img?`<div class="in pic"><img src="/img/${q.img}" alt=""><p>${esc(q.d||!q.q?'What’s the dialogue?':q.q)}</p></div>`:`<div class="in"><div class="stack">${q.emo?`<div class="emo" style="font-size:calc(var(--u)*9)">${esc(q.emo)}</div>`:''}<p>${esc(q.q)}</p>${q.d?'<div class="hint">What’s the dialogue?</div>':''}</div></div>`}${S.ans?`<div class="band"><div class="ans">${esc(q.a)}</div>${q.src?esc(q.src):''}</div>`:buzzBand()}</div>`},
 scores:()=>`<div class="tvh"><h2>Scores so far</h2></div>${rank()}`,
 final(){const r=ranked(),w=r.filter(t=>t.score===r[0].score);return`<div class="win"><h1>${w.length>1?'It’s a tie!':esc(r[0]?.name||'')+' wins!'}</h1></div>${rank()}`}};
+/* ---------- buzzers and joining ---------- */
+const teamOf=id=>S.teams.find(t=>t.id===id);
+const joinUrl=()=>location.origin+'/play';
+let qrCache='';
+function qr(){if(!qrCache&&window.qrcode){const q=qrcode(0,'M');q.addData(joinUrl());q.make();qrCache=q.createSvgTag({cellSize:4,margin:2,scalable:true})}return qrCache}
+const joinCard=()=>`<div class="join"><div class="qr">${qr()}</div><b>Scan to join your team</b><span>${esc(location.host)}/play</span></div>`;
+function buzzBand(){const l=P.buzz?.list||[];if(!l.length)return P.buzz?.open?'<div class="bzopen">Buzzers are open</div>':'';
+  const f=l[0],t=teamOf(f.team);return`<div class="bzband" style="--c:${t?.c||'#fff'}"><b>${esc(f.name)}</b><span>${esc(t?.name||'')} buzzed first</span>${l.length>1?`<small>Next: ${l.slice(1).map(x=>esc(teamOf(x.team)?.name||'')).join(', ')}</small>`:''}</div>`}
 const rank=()=>{const r=ranked();return`<div class="rank" style="--n:${Math.max(r.length,6)}">${r.map(t=>`<div style="--c:${t.c}" class="${t.score===r[0].score&&S.phase==='final'?'first':''}"><span>${esc(t.name)}</span><b>${+t.score}</b></div>`).join('')}</div>`};
 let last='',lastKey='',tmr=null,tEnd=0,tId=null,seen=false;
 function drawTv(){
@@ -64,6 +72,7 @@ function drawTv(){
       c.hidden=false;c.textContent=Math.max(0,l);c.className=l<=5?'low':'';
       if(l!==p){p=l;if(l===0)buzz();else if(l>0&&l<=5)tone(880,.08)}};
     tmr=setInterval(tick,200);tick()}
+  const bk=P.buzz?`${P.buzz.id}:${P.buzz.list[0]?.team||''}`:'';if(bk!==drawTv.bk){if(seen&&P.buzz.list[0])buzzIn();drawTv.bk=bk}
   const fx=S.sfx;if(fx&&!heard.has(fx.id)){heard.add(fx.id);if(seen)fx.k==='y'?right():wrong()}
   music();
   if(ready)seen=true}
@@ -72,6 +81,7 @@ let ac=null;
 function tone(f,d,w=0,type='triangle',g=.18){if(!ac||mode!=='tv')return;const o=ac.createOscillator(),v=ac.createGain(),t=ac.currentTime+w;o.type=type;o.frequency.value=f;v.gain.setValueAtTime(g,t);v.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(v).connect(ac.destination);o.start(t);o.stop(t+d)}
 const blip=()=>tone(520,.15),chime=()=>[523,659,784].forEach((f,i)=>tone(f,.45,i*.09)),buzz=()=>[523,392,262].forEach((f,i)=>tone(f,.45,i*.22,'triangle',.25)),
   right=()=>{tone(784,.16,0,'square',.1);tone(1047,.16,.1,'square',.1);tone(1568,.7,.2,'triangle',.22);tone(2093,.5,.32,'sine',.12)},
+  buzzIn=()=>{tone(1320,.09,0,'square',.14);tone(1760,.09,.1,'square',.14);tone(2640,.35,.2,'triangle',.18)},
   wrong=()=>{tone(118,1,0,'sawtooth',.22);tone(124,1,0,'square',.12)},fanfare=()=>[523,523,659,784,659,784,1047].forEach((f,i)=>tone(f,.5,i*.16));
 
 /* ---------- host ---------- */
@@ -79,6 +89,10 @@ const nowText=()=>({lobby:'Welcome screen',emoji:`Film ${S.e+1}: ${film(S.e).a}`
 const marks=(id,v)=>{if(!S.teams.length)return'<p>Add teams first, then score them here.</p>';const n=cp[id]??v;
   return`<label class="cp" for="cp-${id}">Points for this question<input id="cp-${id}" data-cp="${id}" inputmode="numeric" value="${n}"></label>${S.teams.map(t=>{const m=S.marks[id]?.[t.id]||0;return`<div class="mk" style="--c:${t.c}"><i></i><span>${esc(t.name)}<small>${+t.score} points${m?` (${m>0?'+':''}${m} here)`:''}</small></span><button class="y ${m>0?'on':''}" data-a="mark" data-id="${id}" data-t="${t.id}" data-v="1">Right +${n}</button><button class="n ${m<0?'on':''}" data-a="mark" data-id="${id}" data-t="${t.id}" data-v="-1">Wrong −${n}</button></div>`}).join('')}<p>Tap a highlighted button again to undo it.</p>`};
 const cp={};
+let Bz={list:[],open:false},roster={};
+function bzPanel(){const l=Bz.list,t0=l[0]?.t;return`<div class="bz"><h3>Buzzers: ${S.ans?'closed (answer shown)':Bz.open?'open':'closed'}</h3>
+${l.length?`<div class="list">${l.map((x,i)=>{const t=teamOf(x.team);return`<div class="mk" style="--c:${t?.c}"><i></i><span>${i+1}. ${esc(x.name)}<small>${esc(t?.name||'')}${i?` · ${((x.t-t0)/1000).toFixed(2)}s later`:' · first'}</small></span></div>`}).join('')}</div><p>Tap Wrong for a team that buzzed and the next one in line gets the TV.</p>`:`<p>${Bz.open?'Waiting for someone to buzz.':'Nobody has buzzed.'}</p>`}
+<div class="row">${l.length?'<button data-a="bznext">Skip to the next buzzer</button>':''}<button data-a="bzreset">${Bz.open||l.length?'Clear and reopen buzzers':'Open buzzers'}</button></div></div>`}
 const timers=()=>`<div class="row">${[15,30,60].map(n=>`<button data-a="timer" data-n="${n}">${n}s timer</button>`).join('')}${S.timer?'<button data-a="stop">Stop timer</button>':''}</div>`;
 const photo=(id,has)=>assets?`<label class="up">${has?'Change':'Add photo'}<input type="file" accept="image/*" data-up="${id}" id="up-${id}" aria-label="Upload photo"></label>`:'';
 const form=()=>{const d=edit.d,isQ=edit.id.includes('-'),can=!edit.isNew&&(E[edit.id]||edit.own);return`<div class="q" id="form">${isQ?`<div class="chips">${Object.keys(LV).map(l=>`<button data-a="lvl" data-l="${l}" class="${edit.l===l?'on':''}">${LV[l]}</button>`).join('')}</div>`:''}${Object.keys(d).map(k=>`<label for="f-${k}">${{emo:'Emojis',a:edit.id[0]==='e'&&!isQ?'Film':'Answer',h:'Hint (year)',q:'Question or scene',name:'Category name'}[k]}${k==='q'?`<textarea id="f-q" rows="3" maxlength="300" data-d="q">${esc(d.q)}</textarea>`:`<input id="f-${k}" maxlength="${k==='name'?40:300}" data-d="${k}" value="${esc(d[k])}">`}</label>`).join('')}
@@ -102,13 +116,15 @@ const HOST={
 teams:()=>`<h2>Teams and scores</h2>${S.teams.map((t,i)=>`<div class="tm" style="--c:${t.c}"><i></i><input id="n-${t.id}" value="${esc(t.name)}" data-name="${t.id}" maxlength="24" aria-label="Team ${i+1} name"><div class="sc"><button data-a="adj" data-t="${t.id}" data-v="-50" aria-label="Take 50">−</button><input id="s-${t.id}" inputmode="text" data-score="${t.id}" value="${+t.score}" aria-label="Score"><button data-a="adj" data-t="${t.id}" data-v="50" aria-label="Add 50">+</button></div></div>`).join('')}
 ${S.teams.length<8?`<form id="addf" class="row" style="flex-wrap:nowrap"><input id="newteam" placeholder="New team name" maxlength="24" aria-label="New team name"><button class="main">Add</button></form>`:''}
 <p>The − and + buttons move 50 points. Tap a score to type any number.</p>
+<h2>Players</h2><div class="joinrow"><div class="qr">${qr()}</div><p>Players scan this, or the code on the TV’s welcome screen, to join a team and get a buzzer. Or they can go to <b>${esc(location.host)}/play</b>.</p></div>
+${S.teams.map(t=>`<div class="pl" style="--c:${t.c}"><b>${esc(t.name)}</b>${(roster[t.id]||[]).map(n=>`<button data-a="rmplayer" data-t="${t.id}" data-n="${esc(n)}" aria-label="Remove ${esc(n)}">${esc(n)} ✕</button>`).join('')||'<span>No players yet</span>'}</div>`).join('')}
 <h2>Show on TV</h2><div class="row"><button data-a="phase" data-p="lobby">Welcome</button><button data-a="phase" data-p="scores">Scores</button><button class="gold" data-a="phase" data-p="final" ${S.teams.length?'':'disabled'}>Winner</button></div>`,
 r1(){const f=film(S.e),on=S.phase==='emoji';return`<h2>Name the film</h2>${on?(edit?form():`<div class="q"><div class="e">${esc(f.emo)}</div><div class="a">${esc(f.a)}</div><div>${esc(f.h)}</div></div>
 <div class="row"><button data-a="prev" ${S.e?'':'disabled'}>Back</button><button data-a="hint">${S.hint?'Hide hint':'Show hint'}</button><button class="gold" data-a="ans">${S.ans?'Hide answer':'Show answer'}</button><button class="main" data-a="next" ${S.e<FILMS.length-1?'':'disabled'}>Next film</button></div>
 ${marks(f.id,S.pts)}${timers()}<div class="row"><button data-a="editq" data-id="${f.id}">Edit this film</button></div>`):'<p>Tap a film to put its emojis on the TV. Answers show only here.</p>'}
 <div class="list">${FILMS.map((_,i)=>{const x=film(i);return`<button class="li ${on&&i===S.e?'cur':S.used[x.id]?'done':''}" data-a="film" data-i="${i}"><span>${esc(x.emo)}</span><span>${i+1}. ${esc(x.a)}</span></button>`}).join('')}</div>`},
 r2(){const on=S.phase==='clue',q=on&&cell(S.q);return`<h2>${on?esc(q.cat)+' for '+q.v:'Question board'}</h2>${on?(edit?form():`<div class="q">${q.img?`<img src="/img/${q.img}" alt="Photo on the TV">`:q.emo?`<div class="e">${esc(q.emo)}</div>`:''}<div class="t">${esc(q.q||'What’s the dialogue?')}</div><div class="a">${esc(q.a)}</div>${q.src?`<div>${esc(q.src)}</div>`:''}</div>
-<div class="row"><button class="gold" data-a="ans">${S.ans?'Hide answer':'Show answer'}</button><button class="main" data-a="phase" data-p="board">Back to board</button></div>${marks(q.id,q.v)}${timers()}
+<div class="row"><button class="gold" data-a="ans">${S.ans?'Hide answer':'Show answer'}</button><button class="main" data-a="phase" data-p="board">Back to board</button></div>${bzPanel()}${marks(q.id,q.v)}${timers()}
 <div class="row"><button data-a="editq" data-id="${q.id}">Edit this question</button>${photo(q.id,q.img)}${q.img?`<button data-a="rmimg" data-id="${q.id}">Remove photo</button>`:''}</div>`)
 :`${S.phase==='board'?'<p>Tap the square the team picks. It opens on the TV straight away.</p>':'<button class="main" data-a="phase" data-p="board">Show the board on TV</button>'}
 ${S.teams.length?`<div class="chips">${S.teams.map(t=>`<button class="${S.turn===t.id?'on':''}" data-a="turn" data-t="${t.id}">${esc(t.name)}${S.turn===t.id?' picks':''}</button>`).join('')}</div>`:''}`}
@@ -140,7 +156,51 @@ function drawHost(){
   if(f&&$('hb').contains(f)&&/INPUT|TEXTAREA|SELECT/.test(f.tagName)&&f.type!=='file'&&!drawHost.force){later=1;return}
   drawHost.force=false;later=0;
   const h=HOST[tab]();if(h!==hl){$('hb').innerHTML=hl=h}}
-function draw(){if(mode==='tv')drawTv();if(mode==='host')drawHost()}
+function draw(){if(mode==='tv')drawTv();if(mode==='host')drawHost();if(mode==='play')drawPlay()}
+
+/* ---------- player phone ---------- */
+let joined=false,ply=null,pickT='',joining=false,myTry=null;
+try{ply=JSON.parse(localStorage.ffplayer||'null')}catch{}
+const saveMe=()=>{try{localStorage.ffplayer=JSON.stringify(ply)}catch{}};
+async function rejoin(){if(!ply?.pid||!teamOf(ply.team))return draw();try{await api('POST','/api/join',{pid:ply.pid,name:ply.name,team:ply.team})}catch(e){toast(e.message)}draw()}
+let pl='';
+function drawPlay(){
+  const t=ply&&teamOf(ply.team),f=document.activeElement;
+  let h;
+  if(!ready)h=`<div class="pwait"><h1 class="chrome">Family<br>Faceoff</h1><p>${esc(failed||'Connecting…')}</p></div>`;
+  else if(!t||joining){
+    if(f&&$('play').contains(f)&&f.tagName==='INPUT')return;
+    const full=S.teams.length>=8;
+    h=`<form id="joinf" class="pjoin"><h1 class="chrome">Family<br>Faceoff</h1><label for="pname">Your name<input id="pname" maxlength="20" autocomplete="nickname" value="${esc(ply?.name||'')}"></label>
+<fieldset><legend>Your team</legend><div class="ptl">${S.teams.map(x=>`<button type="button" data-p="pick" data-t="${x.id}" style="--c:${x.c}" class="${pickT===x.id?'on':''}" aria-pressed="${pickT===x.id}">${esc(x.name)}<small>${(P.players?.[x.id]||[]).length} joined</small></button>`).join('')}
+${full?'':`<button type="button" data-p="pick" data-t="new" class="${pickT==='new'?'on':''}" aria-pressed="${pickT==='new'}">+ New team</button>`}</div>
+${pickT==='new'?'<label for="pteam">New team name<input id="pteam" maxlength="24"></label>':''}</fieldset>
+<button class="pgo">Join the game</button><p id="perr" role="alert"></p></form>`}
+  else{
+    const b=P.buzz||{list:[]},pos=b.list.findIndex(x=>x.team===t.id),on=S.phase==='clue'&&b.open&&!S.ans&&pos<0,first=b.list[0];
+    const msg=S.phase!=='clue'?(S.phase==='board'?'The board is up. Get ready!':'Buzzers open when a board question is on the TV.'):S.ans?'The answer is on the TV.':pos===0?'You buzzed first! Answer now.':pos>0?`${esc(teamOf(first.team)?.name||'')} buzzed first. Your team is number ${pos+1}.`:first?`${esc(first.name)} (${esc(teamOf(first.team)?.name||'')}) buzzed first.`:b.open?'Buzz as soon as you know it!':'Buzzers are closed.';
+    h=`<div class="pgame" style="--c:${t.c}"><div class="phead"><span><b>${esc(ply.name)}</b>${esc(t.name)} · ${+t.score} points</span><button data-p="change">Change</button></div>
+${S.phase==='clue'&&P.item?`<p class="pq">${esc(P.item.cat)} for ${+P.item.v}</p>`:''}
+<button id="buzz" class="${on?'':'off'} ${pos===0?'won':''}" ${on?'':'aria-disabled="true"'}>${pos===0?'First!':pos>0?'#'+(pos+1):'Buzz'}</button>
+<p class="pmsg" role="status">${msg}</p>
+<div class="pscore">${[...S.teams].sort((a,c)=>c.score-a.score).map(x=>`<div style="--c:${x.c}"><span>${esc(x.name)}</span><b>${+x.score}</b></div>`).join('')}</div></div>`}
+  if(h!==pl)$('play').innerHTML=pl=h}
+async function pressBuzz(){
+  const t=ply&&teamOf(ply.team),b=P.buzz;if(!t||!b||!(S.phase==='clue'&&b.open&&!S.ans)||b.list.some(x=>x.team===t.id))return;
+  navigator.vibrate?.(60);$('buzz')?.classList.add('press');
+  try{await api('POST','/api/buzz',{pid:ply.pid,seq:b.id})}
+  catch(e){if(/join/i.test(e.message)){await rejoin();try{await api('POST','/api/buzz',{pid:ply.pid,seq:b.id})}catch(e2){toast(e2.message)}}else if(!/closed/.test(e.message))toast(e.message)}}
+document.addEventListener('pointerdown',e=>{if(mode==='play'&&e.target.closest('#buzz')){e.preventDefault();pressBuzz()}});
+document.addEventListener('keydown',e=>{if(mode==='play'&&(e.key===' '||e.key==='Enter')&&document.activeElement?.id==='buzz'){e.preventDefault();pressBuzz()}});
+const PA={pick(d){pickT=d.t;const n=$('pname')?.value;if(n!=null)ply={...(ply||{}),name:n};pl='';drawPlay();if(d.t==='new')$('pteam')?.focus()},
+  change(){joining=true;pickT=ply?.team||'';pl='';drawPlay()}};
+async function joinGame(){
+  const name=$('pname').value.trim(),err=$('perr');err.textContent='';
+  if(!name)return err.textContent='Enter your name.';
+  if(!pickT)return err.textContent='Pick your team.';
+  const body={pid:ply?.pid,name};if(pickT==='new'){body.newTeam=$('pteam')?.value.trim();if(!body.newTeam)return err.textContent='Enter a team name.'}else body.team=pickT;
+  try{const r=await api('POST','/api/join',body);ply={pid:r.pid,name,team:r.team};saveMe();joining=false;pickT='';$('pname').blur();pl='';drawPlay()}
+  catch(e){err.textContent=e.message}}
 const force=()=>{drawHost.force=true;draw()};
 addEventListener('focusout',()=>setTimeout(()=>later&&draw(),250));
 
@@ -185,9 +245,12 @@ stop:()=>act(s=>{s.timer=null}),
 pts:d=>act(s=>{s.pts=+d.n}),
 adj:d=>act(s=>{const t=s.teams.find(x=>x.id===d.t);if(t)t.score+=+d.v}),
 set:d=>act(s=>{s[d.k]=+d.n}),
+bznext:()=>api('POST','/api/buzz/next').catch(e=>toast(e.message)),
+bzreset:()=>api('POST','/api/buzz/reset',{open:true}).catch(e=>toast(e.message)),
+rmplayer:d=>api('POST','/api/players/remove',{team:d.t,name:d.n}).catch(e=>toast(e.message)),
 wall:d=>saveEdit('wall',{img:d.img||''}),
 wallrm(d){const w=E.wall||{},l=(w.imgs||'').split(',').filter(x=>x&&x!==d.img);saveEdit('wall',{imgs:l.join(','),img:w.img===d.img?'':w.img||''})},
-mark:d=>{const inp=document.querySelector(`[data-cp="${d.id}"]`),k=Math.abs(parseInt(inp?.value,10));
+mark:d=>{if(+d.v<0&&Bz.list[0]?.team===d.t&&!(S.marks[d.id]?.[d.t]<0))api('POST','/api/buzz/next').catch(e=>toast(e.message));const inp=document.querySelector(`[data-cp="${d.id}"]`),k=Math.abs(parseInt(inp?.value,10));
   if(inp&&k>=0)cp[d.id]=k;const amt=Number.isFinite(k)?k:(cp[d.id]??(d.id[0]==='e'?S.pts:cell(d.id).v));
   act(s=>{const t=s.teams.find(x=>x.id===d.t);if(!t)return;const m=s.marks[d.id]=s.marks[d.id]||{},o=m[d.t]||0,v=Math.sign(+d.v)*amt,n=Math.sign(o)===Math.sign(v)?0:v;
     t.score+=n-o;n?m[d.t]=n:delete m[d.t];if(n)s.sfx={id:uid(),k:n>0?'y':'n'};if(n>0&&s.phase==='clue')s.turn=d.t})},
@@ -227,6 +290,7 @@ rmimg:d=>saveEdit(d.id,{img:''})};
 
 document.addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+  if(d.p&&mode==='play')return PA[d.p]?.(d);
   if(d.go){if(d.go==='tv')loud();history.pushState(null,'','/'+d.go);route()}
   else if(d.tab){tab=d.tab;edit=null;force();scrollTo(0,0)}
   else if(b.id==='fs')loud();
@@ -240,6 +304,7 @@ document.addEventListener('change',e=>{const t=e.target,d=t.dataset;
   if(d.name&&t.value.trim())act(s=>{const x=s.teams.find(x=>x.id===d.name);if(x)x.name=t.value.trim()});
   if(d.score){const n=parseInt(t.value.replace('−','-'),10);if(Number.isFinite(n))act(s=>{const x=s.teams.find(x=>x.id===d.score);if(x)x.score=n});else later=1}});
 document.addEventListener('submit',e=>{e.preventDefault();const i=$('newteam'),v=i?.value.trim();if(e.target.id==='pinf')return login();
+  if(e.target.id==='joinf')return joinGame();
   if(e.target.id==='catf'){const n=$('newcat').value.trim();if(!n)return;if(!ready)return toast('Still connecting, one moment.');
     const id='c_'+uid();$('newcat').value='';view={c:id,l:'all'};return saveEdit(id,{name:n})}
   if(!v||!ready)return ready||toast('Still connecting, one moment.');
@@ -264,7 +329,7 @@ async function api(method,url,body){
   const raw=body instanceof Blob;let r;
   try{r=await fetch(url,{method,headers:{'content-type':raw?body.type:'application/json'},body:body==null?undefined:raw?body:JSON.stringify(body)})}
   catch{throw Error('no connection')}
-  if(r.status===401&&url!=='/api/login'){ready=false;askPin();throw Error('enter the host PIN again')}
+  if(r.status===401&&mode==='host'&&url!=='/api/login'){ready=false;askPin();throw Error('enter the host PIN again')}
   const j=await r.json().catch(()=>({}));if(!r.ok)throw Error(j.error||'the server said '+r.status);return j}
 const putImg=(id,b)=>api('PUT','/api/image/'+id,b);
 const newId=()=>[...crypto.getRandomValues(new Uint8Array(16))].map(x=>x.toString(16).padStart(2,'0')).join('');
@@ -285,26 +350,26 @@ async function restore(){
 let es=null,redo=0,slow=0;
 function note(m){failed=m;$('note').textContent=m;$('note').hidden=!m;draw()}
 function connect(){
-  es?.close();clearTimeout(redo);ready=false;clearTimeout(slow);
+  es?.close();clearTimeout(redo);ready=false;clearTimeout(slow);joined=false;
   if(mode==='home')return;
   const me=mode;slow=setTimeout(()=>note('Waking up the server. This can take a minute.'),4000);
   es=new EventSource('/api/stream/'+me);
   es.onmessage=async e=>{
     const m=JSON.parse(e.data);clearTimeout(slow);
-    if(me==='tv'){P=m;S={...fresh(),...m.S};ready=true;note('');for(const i of m.imgs)new Image().src='/img/'+i;return}
-    if(m.BANK)({FILMS,BANK}=m);$('pin').hidden=true;
+    if(me==='tv'||me==='play'){P=m;S={...fresh(),...m.S};const first=!ready;ready=true;note('');if(me==='tv')for(const i of m.imgs)new Image().src='/img/'+i;else if(!joined&&ply?.pid&&teamOf(ply.team)){joined=true;rejoin()}return}
+    if(m.BANK)({FILMS,BANK}=m);$('pin').hidden=true;Bz=m.B||Bz;roster=m.players||{};
     if(m.rev===0&&!ready)try{if(await restore())return}catch{redo=setTimeout(connect,2500);return note('Could not restore the game yet. Retrying…')}
     const first=!ready;ready=true;E=m.E;if(!busy)S={...fresh(),...m.S};if(m.rev)backup();first||failed?note(''):draw()};
-  es.onerror=()=>{ready=false;if(es.readyState!==2)return note('Connection lost. Reconnecting…')
+  es.onerror=()=>{ready=false;joined=false;if(es.readyState!==2)return note('Connection lost. Reconnecting…')
     redo=setTimeout(async()=>{if(mode==='host'&&await fetch('/api/me').then(r=>r.status===401,()=>false))return askPin();if(mode===me)connect()},2500)}}
 function askPin(){es?.close();clearTimeout(slow);ready=false;$('pin').hidden=false;$('hb').innerHTML=hl='';$('now').textContent='Host sign-in';$('pinv').focus()}
 async function login(){const b=$('pinb');b.disabled=true;$('pine').textContent='';
   try{await api('POST','/api/login',{pin:$('pinv').value.trim()});$('pinv').value='';$('pin').hidden=true;connect()}
   catch(e){$('pine').textContent=e.message}b.disabled=false}
-async function route(){const h=location.pathname.slice(1);mode=h==='tv'||h==='host'?h:'home';for(const m of['home','tv','host'])$(m).hidden=m!==mode;
+async function route(){const h=location.pathname.slice(1);mode=['tv','host','play'].includes(h)?h:'home';for(const m of['home','tv','host','play'])$(m).hidden=m!==mode;
   last=hl='';P={S:{},board:[],imgs:[],step:100};art.style.display='';(mode==='tv'?$('tv'):$('home')).prepend(art);
   if(mode==='host'){$('now').textContent='Connecting…';const st=await fetch('/api/me').then(r=>r.status,()=>0);if(st===401)return askPin()}
-  connect();if(mode==='tv')draw()}
+  connect();if(mode==='tv'||mode==='play')draw()}
 addEventListener('popstate',route);
 setInterval(()=>mode!=='home'&&fetch('/api/ping').catch(()=>{}),240000); // keeps a free server awake during the game
 route();

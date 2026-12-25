@@ -8,7 +8,17 @@ const TOKEN=crypto.createHmac('sha256','filmi-faceoff:'+PIN).update('host').dige
 /* ---------- game (in memory; the host's phone keeps a backup) ---------- */
 let S={phase:'lobby',teams:[],e:0,ans:false,hint:false,q:null,used:{},marks:{},turn:null,timer:null,pts:100,cols:COLS,picks:{},step:100,auto:30,sfx:null,music:1,vol:60,track:1};
 let E={},rev=0;
-const images=new Map(),tv=new Set(),hosts=new Set();
+const images=new Map(),tv=new Set(),hosts=new Set(),plays=new Set();
+/* Buzzers: players join from their phones; the first team to buzz on an open board question shows on the TV. */
+let B={seq:0,q:null,open:false,list:[]};
+const players=new Map();   // pid -> {name, team, last}
+const COLORS=['#ff8a00','#0f8f8c','#7a3cc2','#e0344f','#2d7a2f','#1f6fd6','#b0791a','#d63fa6'];
+function syncBuzz(){
+  if(S.phase==='clue'&&S.q!==B.q)B={seq:B.seq+1,q:S.q,open:!S.ans,list:[]};
+  else if(S.phase!=='clue'&&B.q)B={seq:B.seq+1,q:null,open:false,list:[]};
+  if(S.ans)B.open=false;
+  B.list=B.list.filter(x=>S.teams.some(t=>t.id===x.team))}
+const roster=()=>{const o={};for(const p of players.values())if(S.teams.some(t=>t.id===p.team))(o[p.team]||=[]).push(p.name);return o};
 const PHASES=['lobby','emoji','board','clue','scores','final'];
 const FILM_ID=new RegExp('^e('+FILMS.map((_,i)=>i).join('|')+')$'),IMG=/^[a-f0-9]{32}$/;
 /* Ids: a category is "bolly" or, made by the host, "c_ab12cd". A question is "bolly-7" or, made by the host, "bolly-xab12cd". */
@@ -61,11 +71,11 @@ function publicView(){
   const board=S.cols.map(c=>{const p=picksOf(c);return{name:catName(c),open:[0,1,2,3,4].map(i=>!!p[i]&&!S.used[p[i]])}});
   if(S.phase==='clue'){const q=question(S.q),c=catOf(S.q);
     item={cat:catName(c),v:(Math.max(0,picksOf(c).indexOf(S.q))+1)*S.step,q:q.q,emo:q.emo,img:q.img,d:q.d};if(S.ans){item.a=q.a;item.src=q.src}}
-  return{S:s,item,board,step:S.step,wall:E.wall?.img||'',total:FILMS.length,imgs:[E.wall?.img,...(E.wall?.imgs||'').split(',')].filter(Boolean).concat(S.cols.flatMap(picksOf).map(q=>E[q]?.img).filter(Boolean))}}
-const hostView=()=>({S,E,rev});
+  return{S:s,item,board,buzz:{id:B.seq,open:B.open,list:B.list.map(({team,name})=>({team,name}))},players:roster(),step:S.step,wall:E.wall?.img||'',total:FILMS.length,imgs:[E.wall?.img,...(E.wall?.imgs||'').split(',')].filter(Boolean).concat(S.cols.flatMap(picksOf).map(q=>E[q]?.img).filter(Boolean))}}
+const hostView=()=>({S,E,rev,B,players:roster()});
 const send=(res,o)=>res.write('data: '+JSON.stringify(o)+'\n\n');
-function changed(){rev++;const p=publicView(),h=hostView();tv.forEach(r=>send(r,p));hosts.forEach(r=>send(r,h))}
-setInterval(()=>[...tv,...hosts].forEach(r=>r.write(':\n\n')),25000).unref();
+function changed(){rev++;syncBuzz();const p=publicView(),h=hostView();tv.forEach(r=>send(r,p));plays.forEach(r=>send(r,p));hosts.forEach(r=>send(r,h))}
+setInterval(()=>[...tv,...hosts,...plays].forEach(r=>r.write(':\n\n')),25000).unref();
 
 /* ---------- http ---------- */
 const same=(a,b)=>{const h=x=>crypto.createHash('sha256').update(x).digest();return crypto.timingSafeEqual(h(a),h(b))};
@@ -79,7 +89,7 @@ const body=async(req,max=3e5)=>{try{const o=JSON.parse(await read(req,max));if(o
 function sniff(b){if(b[0]===255&&b[1]===216)return'image/jpeg';if(b.subarray(1,4).toString()==='PNG')return'image/png';if(b.subarray(0,3).toString()==='GIF')return'image/gif';if(b.subarray(8,12).toString()==='WEBP')return'image/webp'}
 const dir=path.join(__dirname,'public');
 const file=(f,t)=>({data:fs.readFileSync(path.join(dir,f)),t});
-const PAGE=file('index.html','text/html; charset=utf-8'),FILES={'/music.mp3':file('music.mp3','audio/mpeg'),'/music2.mp3':file('music2.mp3','audio/mpeg'),'/music3.mp3':file('music3.mp3','audio/mpeg'),'/':PAGE,'/tv':PAGE,'/host':PAGE,'/app.js':file('app.js','text/javascript; charset=utf-8'),'/icon.svg':file('icon.svg','image/svg+xml')};
+const PAGE=file('index.html','text/html; charset=utf-8'),FILES={'/play':PAGE,'/qrcode.js':file('qrcode.js','text/javascript; charset=utf-8'),'/music.mp3':file('music.mp3','audio/mpeg'),'/music2.mp3':file('music2.mp3','audio/mpeg'),'/music3.mp3':file('music3.mp3','audio/mpeg'),'/':PAGE,'/tv':PAGE,'/host':PAGE,'/app.js':file('app.js','text/javascript; charset=utf-8'),'/icon.svg':file('icon.svg','image/svg+xml')};
 const SEC={'x-content-type-options':'nosniff','referrer-policy':'no-referrer','x-frame-options':'DENY',
   'content-security-policy':"default-src 'self'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; frame-ancestors 'none'"};
 
@@ -89,9 +99,9 @@ async function handle(req,res){
   if(m==='GET'&&FILES[u]){res.writeHead(200,{'content-type':FILES[u].t,'cache-control':'no-cache'});return res.end(FILES[u].data)}
   if(u==='/api/ping')return json(res,200,{ok:true});
   if(m==='GET'&&u.startsWith('/img/')){const i=images.get(u.slice(5));if(!i)return json(res,404,{error:'Not found'});res.writeHead(200,{'content-type':i.t,'cache-control':'private, max-age=31536000, immutable'});return res.end(i.data)}
-  if(m==='GET'&&(u==='/api/stream/tv'||u==='/api/stream/host')){
+  if(m==='GET'&&(u==='/api/stream/tv'||u==='/api/stream/host'||u==='/api/stream/play')){
     const h=u.endsWith('host');if(h&&!isHost(req))return json(res,401,{error:'Host PIN needed'});
-    const set=h?hosts:tv;if(set.size>=50)return json(res,503,{error:'Too many screens'});
+    const set=h?hosts:u.endsWith('play')?plays:tv;if(set.size>=(set===plays?120:50))return json(res,503,{error:'Too many screens'});
     res.writeHead(200,{'content-type':'text/event-stream','cache-control':'no-cache, no-transform','x-accel-buffering':'no'});
     set.add(res);send(res,h?{...hostView(),FILMS,BANK}:publicView());return req.on('close',()=>set.delete(res))}
   if(m==='POST'&&u==='/api/login'){
@@ -101,10 +111,33 @@ async function handle(req,res){
     if(!same(String(pin),PIN)){tries.push(now);return json(res,403,{error:'That PIN is not right.'})}
     const sec=req.headers['x-forwarded-proto']==='https'?'; Secure':'';
     return json(res,200,{ok:true},{'set-cookie':`host=${TOKEN}; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000${sec}`})}
+  if(m==='POST'&&u==='/api/join'){
+    const b=await body(req,2000),name=str(b.name,20).trim();
+    if(!name)return json(res,400,{error:'Enter your name.'});
+    let pid=/^[a-f0-9]{24}$/.test(b.pid)?b.pid:null,team=String(b.team||'');
+    if(b.newTeam){const n=str(b.newTeam,24).trim();if(!n)return json(res,400,{error:'Enter a team name.'});
+      const same=S.teams.find(t=>t.name.toLowerCase()===n.toLowerCase());
+      if(same)team=same.id;else{if(S.teams.length>=8)return json(res,400,{error:'There are already 8 teams. Join one of them.'});
+        team=crypto.randomBytes(4).toString('hex').slice(0,7);S={...S,teams:[...S.teams,{id:team,name:n,score:0,c:COLORS.find(c=>!S.teams.some(t=>t.c===c))||COLORS[0]}]}}}
+    if(!S.teams.some(t=>t.id===team))return json(res,409,{error:'That team is gone. Pick another one.'});
+    if(!pid||!players.has(pid)){if(players.size>=120)return json(res,503,{error:'The room is full.'});pid=pid||crypto.randomBytes(12).toString('hex')}
+    players.set(pid,{name,team,last:0});changed();return json(res,200,{pid,team})}
+  if(m==='POST'&&u==='/api/buzz'){
+    const b=await body(req,500),p=players.get(String(b.pid));
+    if(!p)return json(res,401,{error:'Join again'});
+    if(!S.teams.some(t=>t.id===p.team))return json(res,409,{error:'That team is gone. Pick another one.'});
+    const now=Date.now();if(now-p.last<250)return json(res,429,{error:'Slow down'});p.last=now;
+    if(Number(b.seq)!==B.seq||!(S.phase==='clue'&&B.open&&!S.ans))return json(res,409,{error:'Buzzers are closed'});
+    let pos=B.list.findIndex(x=>x.team===p.team);
+    if(pos<0){B.list.push({team:p.team,name:p.name,t:now});pos=B.list.length-1;if(!pos)S={...S,timer:null};changed()}
+    return json(res,200,{pos})}
   if(!u.startsWith('/api/'))return json(res,404,{error:'Not found'});
   if(!isHost(req))return json(res,401,{error:'Host PIN needed'});
   if(m==='GET'&&u==='/api/me')return json(res,200,{ok:true});
   if(m==='POST'&&u==='/api/state'){S=cleanState(await body(req));changed();return json(res,200,{rev})}
+  if(m==='POST'&&u==='/api/buzz/next'){B.list.shift();B.open=S.phase==='clue'&&!S.ans;changed();return json(res,200,{rev})}
+  if(m==='POST'&&u==='/api/buzz/reset'){const b=await body(req,200);B={...B,seq:B.seq+1,list:[],open:!!b.open&&S.phase==='clue'&&!S.ans};changed();return json(res,200,{rev})}
+  if(m==='POST'&&u==='/api/players/remove'){const b=await body(req,200);for(const[k,p]of players)if(p.team===b.team&&p.name===b.name)players.delete(k);changed();return json(res,200,{rev})}
   if(m==='POST'&&u==='/api/edit'){const b=await body(req),id=String(b.id);
     if(b.data===null){dropEdit(id);S=cleanState(S);changed();return json(res,200,{rev})}
     const o=cleanEdit(id,b.data);if(!o)return json(res,400,{error:'Unknown question'});
